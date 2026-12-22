@@ -12,8 +12,11 @@
 import {
   commitLedgerTransaction,
   listLedgerEntries,
+  listMerchants,
   listSyncQueue,
   normalizeMerchantId,
+  replaceLedgerSnapshot,
+  setTransactionTamperAmount,
   updateQueueAndTransaction,
 } from './db.js';
 
@@ -103,6 +106,7 @@ export async function verifyHashChain(txns) {
       verifiedCount: 0,
       totalCount: 0,
       brokenAtSeq: null,
+      brokenAtId: null,
       headHash: GENESIS_HASH,
     };
   }
@@ -117,6 +121,7 @@ export async function verifyHashChain(txns) {
         verifiedCount,
         totalCount: txns.length,
         brokenAtSeq: txn.seq,
+        brokenAtId: txn.id,
         headHash: txns[txns.length - 1].hash,
       };
     }
@@ -141,6 +146,7 @@ export async function verifyHashChain(txns) {
         verifiedCount,
         totalCount: txns.length,
         brokenAtSeq: txn.seq,
+        brokenAtId: txn.id,
         headHash: txns[txns.length - 1].hash,
       };
     }
@@ -154,6 +160,7 @@ export async function verifyHashChain(txns) {
     verifiedCount,
     totalCount: txns.length,
     brokenAtSeq: null,
+    brokenAtId: null,
     headHash: expectedPrevHash,
   };
 }
@@ -461,5 +468,122 @@ export function resolveConflict(queueId, strategy) {
       syncedAt: new Date().toISOString(),
       removeFromQueue: true,
     });
+  });
+}
+
+/**
+ * Simulate an out-of-band tamper on a transaction's stored `amount` (+₹1) without
+ * updating its SHA-256 hash, preserving the original amount for 1-click restore.
+ *
+ * @param {string} txnId
+ * @param {number} originalAmount
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export function simulateTamperRecord(txnId, originalAmount) {
+  return withEngineLock(() => {
+    const tamperedAmount = Number((Number(originalAmount) + 1).toFixed(2));
+    return setTransactionTamperAmount(txnId, tamperedAmount, originalAmount);
+  });
+}
+
+/**
+ * Restore a tampered transaction's stored `amount` back to its original value.
+ *
+ * @param {string} txnId
+ * @param {number} originalAmount
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export function restoreTamperedRecord(txnId, originalAmount) {
+  return withEngineLock(() => setTransactionTamperAmount(txnId, originalAmount, null));
+}
+
+/**
+ * Build a signed ledger snapshot object for JSON download.
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function exportLedgerSnapshot() {
+  const [merchants, rawTxns] = await Promise.all([listMerchants(), listLedgerEntries()]);
+  const chainStatus = await verifyHashChain(rawTxns);
+  const ledger_txns = rawTxns.map((txn) => {
+    const copy = { ...txn };
+    delete copy._tamperOriginalAmount;
+    return copy;
+  });
+
+  return {
+    schema: 'gramledger-export-v1',
+    exportedAt: new Date().toISOString(),
+    headHash: chainStatus.headHash,
+    chainValid: chainStatus.valid,
+    merchants,
+    ledger_txns,
+  };
+}
+
+/**
+ * Validate an imported JSON ledger snapshot (schema + full SHA-256 chain)
+ * and commit it atomically to IndexedDB only if verification succeeds.
+ *
+ * @param {unknown} payload
+ * @returns {Promise<{ importedCount: number, headHash: string }>}
+ */
+export async function importLedgerSnapshot(payload) {
+  return withEngineLock(async () => {
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('Malformed JSON snapshot: expected an object.');
+    }
+
+    const { merchants, ledger_txns: txns, headHash } = payload;
+    if (!Array.isArray(merchants) || !Array.isArray(txns)) {
+      throw new Error('Invalid snapshot schema: missing "merchants" or "ledger_txns" array.');
+    }
+
+    for (const merchant of merchants) {
+      if (!merchant || typeof merchant.id !== 'string' || typeof merchant.name !== 'string') {
+        throw new Error('Invalid merchant record in imported snapshot.');
+      }
+    }
+
+    const seenSeq = new Set();
+    for (const txn of txns) {
+      if (
+        !txn ||
+        typeof txn.id !== 'string' ||
+        typeof txn.seq !== 'number' ||
+        !Number.isInteger(txn.seq) ||
+        txn.seq < 1 ||
+        typeof txn.merchantId !== 'string' ||
+        typeof txn.borrowerName !== 'string' ||
+        (txn.type !== 'CREDIT' && txn.type !== 'REPAYMENT') ||
+        typeof txn.amount !== 'number' ||
+        !Number.isFinite(txn.amount) ||
+        txn.amount <= 0 ||
+        (txn.rail !== 'CASH' && txn.rail !== 'UPI') ||
+        typeof txn.timestamp !== 'string' ||
+        typeof txn.previousHash !== 'string' ||
+        typeof txn.hash !== 'string'
+      ) {
+        throw new Error(`Invalid transaction schema at ${txn?.id || 'unknown block'}.`);
+      }
+      if (seenSeq.has(txn.seq)) {
+        throw new Error(`Duplicate sequence number SEQ #${txn.seq} in snapshot.`);
+      }
+      seenSeq.add(txn.seq);
+    }
+
+    const sortedTxns = [...txns].sort((a, b) => a.seq - b.seq);
+    const chainCheck = await verifyHashChain(sortedTxns);
+    if (!chainCheck.valid) {
+      throw new Error(
+        `Tampered snapshot rejected: SHA-256 chain broken at ${chainCheck.brokenAtId || `SEQ #${chainCheck.brokenAtSeq}`}.`
+      );
+    }
+
+    if (typeof headHash === 'string' && headHash !== chainCheck.headHash) {
+      throw new Error('Snapshot headHash mismatch: file digest does not match ledger chain.');
+    }
+
+    await replaceLedgerSnapshot(merchants, sortedTxns);
+    return { importedCount: sortedTxns.length, headHash: chainCheck.headHash };
   });
 }

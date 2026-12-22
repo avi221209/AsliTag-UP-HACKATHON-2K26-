@@ -352,3 +352,103 @@ export async function updateQueueAndTransaction(queueId, update) {
 
   await txDone(tx);
 }
+
+/**
+ * Mutate a transaction's stored `amount` in IndexedDB without recomputing its hash
+ * (or restore it back) for live tamper-detection demonstrations.
+ *
+ * @param {string} txnId
+ * @param {number} nextAmount
+ * @param {number | null} backupOriginalAmount - Pass original amount when tampering, or null when restoring.
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export async function setTransactionTamperAmount(txnId, nextAmount, backupOriginalAmount) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(STORES.LEDGER_TXNS, 'readwrite');
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+
+  const existing = await reqToPromise(txnStore.get(txnId));
+  if (!existing) {
+    await txDone(tx);
+    return null;
+  }
+
+  const updated = { ...existing, amount: Number(Number(nextAmount).toFixed(2)) };
+  if (backupOriginalAmount !== null) {
+    updated._tamperOriginalAmount = Number(Number(backupOriginalAmount).toFixed(2));
+  } else {
+    delete updated._tamperOriginalAmount;
+  }
+
+  await reqToPromise(txnStore.put(updated));
+  await txDone(tx);
+  return updated;
+}
+
+/**
+ * Atomically replace all three IndexedDB object stores from a validated export snapshot,
+ * rebuilding `sync_queue` entries for any non-verified/non-voided transactions.
+ *
+ * @param {Array<Record<string, any>>} merchants
+ * @param {Array<Record<string, any>>} txns
+ * @returns {Promise<void>}
+ */
+export async function replaceLedgerSnapshot(merchants, txns) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(
+    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE],
+    'readwrite'
+  );
+
+  const merchantStore = tx.objectStore(STORES.MERCHANTS);
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+  const queueStore = tx.objectStore(STORES.SYNC_QUEUE);
+
+  await Promise.all([
+    reqToPromise(merchantStore.clear()),
+    reqToPromise(txnStore.clear()),
+    reqToPromise(queueStore.clear()),
+  ]);
+
+  const txnsByMerchant = new Map();
+  const sortedTxns = [...txns].sort((a, b) => a.seq - b.seq);
+
+  for (const txn of sortedTxns) {
+    const cleanTxn = { ...txn };
+    delete cleanTxn._tamperOriginalAmount;
+    await reqToPromise(txnStore.put(cleanTxn));
+
+    if (!txnsByMerchant.has(cleanTxn.merchantId)) {
+      txnsByMerchant.set(cleanTxn.merchantId, []);
+    }
+    txnsByMerchant.get(cleanTxn.merchantId).push(cleanTxn);
+
+    if (cleanTxn.syncStatus === 'PENDING_SYNC' || cleanTxn.syncStatus === 'CONFLICT') {
+      await reqToPromise(
+        queueStore.put({
+          id: `Q-${String(cleanTxn.seq).padStart(4, '0')}`,
+          txnId: cleanTxn.id,
+          seq: cleanTxn.seq,
+          merchantId: cleanTxn.merchantId,
+          borrowerName: cleanTxn.borrowerName,
+          reference: cleanTxn.reference,
+          shortHash: cleanTxn.shortHash || String(cleanTxn.hash).slice(0, 8),
+          amount: Number(cleanTxn.amount),
+          type: cleanTxn.type,
+          rail: cleanTxn.rail,
+          status: cleanTxn.syncStatus,
+          conflictReason: cleanTxn.conflictReason || null,
+          createdAt: cleanTxn.timestamp,
+          attempts: 0,
+        })
+      );
+    }
+  }
+
+  for (const merchant of merchants) {
+    const mTxns = txnsByMerchant.get(merchant.id) || [];
+    await reqToPromise(merchantStore.put(recomputeMerchantRecord(merchant, mTxns)));
+  }
+
+  await txDone(tx);
+}
