@@ -176,6 +176,42 @@ body.drawer-open {
    2. Restrained Status Badges (dot + 1-word label)
    ========================================================================== */
 
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  overflow: hidden;
+}
+
+.lang-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: none;
+  border-right: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+
+.lang-btn:last-child {
+  border-right: none;
+}
+
+.lang-btn:hover:not([aria-pressed="true"]) {
+  background-color: var(--bg-subtle);
+}
+
+.lang-btn[aria-pressed="true"] {
+  background-color: var(--ink-primary);
+  color: var(--ink-on-dark);
+}
+
 .status-badge {
   display: inline-flex;
   align-items: center;
@@ -191,6 +227,11 @@ body.drawer-open {
   line-height: 1.35;
   color: var(--ink-secondary);
   white-space: nowrap;
+}
+
+html[lang="hi"] .status-badge {
+  font-family: var(--font-sans);
+  letter-spacing: 0.01em;
 }
 
 .status-badge--emerald {
@@ -421,6 +462,7 @@ body.drawer-open {
 
 .panel__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
@@ -559,31 +601,34 @@ body.drawer-open {
 .tab-group {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-sm);
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border-hairline);
   align-self: flex-start;
 }
 
 .tab-btn {
-  padding: 4px 10px;
+  padding: 6px 10px;
   border: 1px solid transparent;
-  border-radius: var(--radius-xs);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  border-radius: 0;
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
   font-size: 0.75rem;
   font-weight: 600;
+  letter-spacing: 0.03em;
   cursor: pointer;
-  transition: background-color var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+  transition: color var(--t-fast), border-color var(--t-fast);
+}
+
+.tab-btn:hover {
+  color: var(--ink-primary);
 }
 
 .tab-btn[aria-selected="true"] {
-  background-color: var(--bg-surface);
   color: var(--ink-primary);
-  border-color: var(--border-hairline);
+  border-bottom-color: var(--ink-primary);
 }
 
 .search-box {
@@ -851,6 +896,14 @@ body.drawer-open {
   border-top: 1px solid var(--border-hairline);
   font-size: 0.75rem;
   color: var(--ink-secondary);
+}
+
+.panel__footer--split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 /* ==========================================================================
@@ -1134,10 +1187,154 @@ body.drawer-open {
   }
 }
 
+.print-passbook-footer {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ==========================================================================
+   11. Printable Physical Passbook (@media print)
+   ========================================================================== */
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #000000;
+    font-size: 11px;
+  }
+
+  .instrument-bar {
+    position: static;
+    border-bottom: 1.5px solid #000000;
+  }
+
+  .instrument-controls,
+  section[aria-labelledby="entry-panel-title"],
+  .ledger-toolbar,
+  .panel__actions,
+  .panel__footer,
+  .sync-inspector,
+  .drawer,
+  .drawer-backdrop,
+  .kbd-hint,
+  .receipt-banner {
+    display: none !important;
+  }
+
+  .app-shell {
+    max-width: none;
+    padding: 8px 0 0;
+    gap: 10px;
+  }
+
+  .workspace-grid {
+    display: block;
+  }
+
+  .telemetry-strip,
+  .panel {
+    border: 1px solid #000000;
+    border-radius: 0;
+    background-color: #FFFFFF;
+  }
+
+  .telemetry-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 10px;
+  }
+
+  .telemetry-cell {
+    border-bottom: none;
+    border-right: 1px solid #000000;
+    padding: 6px 8px;
+  }
+
+  .telemetry-cell:last-child {
+    border-right: none;
+  }
+
+  .telemetry-value,
+  .telemetry-label,
+  .cell-amount,
+  .cell-meta,
+  .status-badge {
+    color: #000000 !important;
+    background-color: transparent !important;
+    border-color: #000000 !important;
+  }
+
+  .panel__header {
+    background-color: #FFFFFF;
+    border-bottom: 1px solid #000000;
+    padding: 6px 8px;
+  }
+
+  .ledger-table-wrap {
+    overflow: visible;
+  }
+
+  .ledger-table thead {
+    display: table-header-group;
+    background-color: #FFFFFF;
+  }
+
+  .ledger-table th {
+    padding: 6px 8px;
+    border-bottom: 1.5px solid #000000;
+    color: #000000;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .ledger-table th.is-right {
+    text-align: right;
+  }
+
+  .ledger-table tbody tr.ledger-row {
+    display: table-row;
+    padding: 0;
+    break-inside: avoid;
+  }
+
+  .ledger-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #000000;
+  }
+
+  .col-amount {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hash-chip {
+    border: none;
+    padding: 0;
+    background: transparent;
+    color: #000000;
+  }
+
+  .print-passbook-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px;
+    border-top: 1.5px solid #000000;
+    font-size: 9px;
+    color: #000000;
+    overflow-wrap: anywhere;
   }
 }

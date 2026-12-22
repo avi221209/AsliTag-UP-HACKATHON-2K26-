@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#18181B">
   <meta name="description" content="GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger">
   <title>GramLedger — Micro-Credit &amp; UPI Sync Ledger</title>
+  <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%2318181B'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='6' x2='11' y2='6' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='9.5' x2='9' y2='9.5' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
 </head>
@@ -28,6 +30,11 @@
       </div>
 
       <div class="instrument-controls">
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" class="lang-btn" data-lang="hi" aria-pressed="false">हिं</button>
+        </div>
+
         <span id="network-status-pill" class="status-badge status-badge--emerald" role="status" aria-live="polite">
           <span class="status-dot" aria-hidden="true"></span>
           <span id="network-status-label">ONLINE</span>
@@ -44,7 +51,7 @@
             <polyline points="11 4.5 13 4.5 13 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
             <polyline points="5 11.5 3 11.5 3 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
           </svg>
-          <span>Sync</span>
+          <span data-i18n="btn.sync">Sync</span>
           <span id="header-pending-count" class="mono">(0)</span>
           <kbd class="kbd-hint">S</kbd>
         </button>
@@ -57,19 +64,19 @@
     <!-- Live Telemetry Strip -->
     <section class="telemetry-strip" aria-label="Ledger summary metrics">
       <div class="telemetry-cell telemetry-cell--numeric">
-        <span class="telemetry-label">Outstanding Credit</span>
+        <span class="telemetry-label" data-i18n="kpi.outstanding">Outstanding Credit</span>
         <span id="kpi-outstanding" class="telemetry-value mono">₹0.00</span>
       </div>
       <div class="telemetry-cell telemetry-cell--numeric">
-        <span class="telemetry-label">Repaid</span>
+        <span class="telemetry-label" data-i18n="kpi.repaid">Repaid</span>
         <span id="kpi-repaid" class="telemetry-value telemetry-value--emerald mono">₹0.00</span>
       </div>
       <div class="telemetry-cell telemetry-cell--numeric">
-        <span class="telemetry-label">Pending Queue</span>
+        <span class="telemetry-label" data-i18n="kpi.pending">Pending Queue</span>
         <span id="kpi-pending" class="telemetry-value telemetry-value--amber mono">0</span>
       </div>
       <div class="telemetry-cell telemetry-cell--numeric">
-        <span class="telemetry-label">Chain Head</span>
+        <span class="telemetry-label" data-i18n="kpi.chainHead">Chain Head</span>
         <span id="kpi-chain-head" class="telemetry-value mono">00000000</span>
       </div>
     </section>
@@ -81,14 +88,14 @@
         <!-- Quick Voucher Entry Panel -->
         <section class="panel" aria-labelledby="entry-panel-title">
           <div class="panel__header">
-            <h2 id="entry-panel-title" class="panel__title">New Transaction</h2>
+            <h2 id="entry-panel-title" class="panel__title" data-i18n="entry.title">New Transaction</h2>
             <kbd class="kbd-hint" title="Press N to focus">N</kbd>
           </div>
           <div class="panel__body">
             <form id="ledger-entry-form" class="entry-form" autocomplete="off">
               <div class="entry-fields">
                 <div class="field">
-                  <label class="field__label" for="borrower-name">Borrower / Khata</label>
+                  <label class="field__label" for="borrower-name" data-i18n="entry.borrower">Borrower / Khata</label>
                   <input
                     id="borrower-name"
                     name="borrowerName"
@@ -96,13 +103,14 @@
                     list="merchant-suggestions"
                     class="field__control"
                     placeholder="e.g. Ramesh Verma"
+                    data-i18n-placeholder="entry.borrowerPlaceholder"
                     required
                   >
                   <datalist id="merchant-suggestions"></datalist>
                 </div>
 
                 <div class="field">
-                  <label class="field__label" for="entry-amount">Amount (₹)</label>
+                  <label class="field__label" for="entry-amount" data-i18n="entry.amount">Amount (₹)</label>
                   <input
                     id="entry-amount"
                     name="amount"
@@ -116,41 +124,42 @@
                 </div>
 
                 <div class="field">
-                  <label class="field__label" for="entry-rail">Payment Rail</label>
+                  <label class="field__label" for="entry-rail" data-i18n="entry.rail">Payment Rail</label>
                   <select id="entry-rail" name="rail" class="field__control">
-                    <option value="CASH">Cash Voucher</option>
-                    <option value="UPI">UPI Intent / Ref</option>
+                    <option value="CASH" data-i18n="entry.railCash">Cash Voucher</option>
+                    <option value="UPI" data-i18n="entry.railUpi">UPI Intent / Ref</option>
                   </select>
                 </div>
 
                 <div class="field">
-                  <label class="field__label" for="entry-ref">UTR / Note</label>
+                  <label class="field__label" for="entry-ref" data-i18n="entry.ref">UTR / Note</label>
                   <input
                     id="entry-ref"
                     name="reference"
                     type="text"
                     class="field__control mono"
                     placeholder="UTR or voucher note"
+                    data-i18n-placeholder="entry.refPlaceholder"
                   >
                 </div>
               </div>
 
               <div class="entry-actions">
                 <div class="entry-actions__buttons">
-                  <button type="submit" data-tx-type="CREDIT" class="btn btn--primary">
+                  <button type="submit" data-tx-type="CREDIT" class="btn btn--primary" data-i18n="entry.issueCredit">
                     + Issue Credit
                   </button>
-                  <button type="submit" data-tx-type="REPAYMENT" class="btn btn--emerald">
+                  <button type="submit" data-tx-type="REPAYMENT" class="btn btn--emerald" data-i18n="entry.recordRepay">
                     + Record Repayment
                   </button>
                 </div>
 
                 <div class="shortcut-strip" aria-label="Keyboard shortcuts">
-                  <span class="shortcut-item"><kbd class="kbd-hint">N</kbd> New</span>
-                  <span class="shortcut-item"><kbd class="kbd-hint">S</kbd> Sync</span>
-                  <span class="shortcut-item"><kbd class="kbd-hint">O</kbd> Offline</span>
-                  <span class="shortcut-item"><kbd class="kbd-hint">/</kbd> Search</span>
-                  <span class="shortcut-item"><kbd class="kbd-hint">Esc</kbd> Close</span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">N</kbd> <span data-i18n="shortcut.new">New</span></span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">S</kbd> <span data-i18n="shortcut.sync">Sync</span></span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">O</kbd> <span data-i18n="shortcut.offline">Offline</span></span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">/</kbd> <span data-i18n="shortcut.search">Search</span></span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">Esc</kbd> <span data-i18n="shortcut.close">Close</span></span>
                 </div>
               </div>
 
@@ -165,16 +174,22 @@
         <!-- Passbook Ledger Table Panel -->
         <section class="panel" aria-labelledby="ledger-panel-title">
           <div class="panel__header">
-            <h2 id="ledger-panel-title" class="panel__title">Passbook Ledger</h2>
-            <span id="ledger-row-count" class="cell-meta mono">0 ENTRIES</span>
+            <h2 id="ledger-panel-title" class="panel__title" data-i18n="ledger.title">Passbook Ledger</h2>
+            <div class="panel__actions">
+              <span id="ledger-row-count" class="cell-meta mono">0 ENTRIES</span>
+              <button id="export-json-btn" type="button" class="btn btn--sm" data-i18n="btn.exportJson">Export JSON</button>
+              <button id="import-json-btn" type="button" class="btn btn--sm" data-i18n="btn.importJson">Import JSON</button>
+              <button id="print-passbook-btn" type="button" class="btn btn--sm" data-i18n="btn.print">Print</button>
+              <input id="import-json-input" type="file" accept=".json,application/json" hidden>
+            </div>
           </div>
 
           <div class="ledger-toolbar">
             <div class="tab-group" role="tablist" aria-label="Filter ledger entries">
-              <button type="button" class="tab-btn" role="tab" aria-selected="true" data-filter="ALL">All</button>
-              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="PENDING">Pending</button>
-              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="CONFLICT">Conflicts</button>
-              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="VERIFIED">Synced</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="true" data-filter="ALL" data-i18n="tab.all">ALL</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="VERIFIED" data-i18n="tab.synced">SYNCED</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="PENDING" data-i18n="tab.pending">PENDING</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="CONFLICT" data-i18n="tab.conflict">CONFLICT</button>
             </div>
 
             <div class="search-box">
@@ -182,12 +197,13 @@
                 <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/>
                 <line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
               </svg>
-              <label for="ledger-search" class="sr-only">Search borrower, UTR, or hash</label>
+              <label for="ledger-search" class="sr-only" data-i18n="search.label">Search borrower, TX ID, UTR, or note</label>
               <input
                 id="ledger-search"
                 type="search"
                 class="field__control search-box__input"
-                placeholder="Search borrower, UTR, hash (/)"
+                placeholder="Search merchant, TX ID, UTR, note (/)"
+                data-i18n-placeholder="search.placeholder"
               >
             </div>
           </div>
@@ -196,20 +212,29 @@
             <table class="ledger-table">
               <thead>
                 <tr>
-                  <th scope="col">Timestamp</th>
-                  <th scope="col">Borrower</th>
-                  <th scope="col">Rail &amp; Ref</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Hash</th>
-                  <th scope="col" class="is-right">Amount (₹)</th>
+                  <th scope="col" data-i18n="th.timestamp">Timestamp</th>
+                  <th scope="col" data-i18n="th.borrower">Borrower</th>
+                  <th scope="col" data-i18n="th.railRef">Rail &amp; Ref</th>
+                  <th scope="col" data-i18n="th.status">Status</th>
+                  <th scope="col" data-i18n="th.hash">Hash</th>
+                  <th scope="col" class="is-right" data-i18n="th.amount">Amount (₹)</th>
                 </tr>
               </thead>
               <tbody id="ledger-tbody"></tbody>
             </table>
           </div>
 
-          <div class="panel__footer">
-            Click any ledger row to inspect its SHA-256 chain block, sync payload, or conflict diff.
+          <div class="panel__footer panel__footer--split">
+            <span data-i18n="ledger.footerHint">Click any ledger row to inspect its SHA-256 chain block, sync payload, or conflict diff.</span>
+            <span id="pwa-status-badge" class="status-badge status-badge--muted" title="Offline shell cache status">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="pwa-status-label">LOCAL ONLY</span>
+            </span>
+          </div>
+
+          <div class="print-passbook-footer mono" aria-hidden="true">
+            <span id="print-timestamp">PRINTED: --</span>
+            <span id="print-head-hash">HEAD SHA-256: 0000000000000000</span>
           </div>
         </section>
       </div>
@@ -218,9 +243,9 @@
       <aside class="sync-inspector" aria-label="Sync and integrity rail">
         <section class="panel" aria-labelledby="sync-panel-title">
           <div class="panel__header">
-            <h2 id="sync-panel-title" class="panel__title">Sync Queue</h2>
+            <h2 id="sync-panel-title" class="panel__title" data-i18n="queue.title">Sync Queue</h2>
             <div class="panel__actions">
-              <button id="inject-conflict-btn" type="button" class="btn btn--sm" title="Inject duplicate UTR conflict for demo">
+              <button id="inject-conflict-btn" type="button" class="btn btn--sm" data-i18n="btn.injectConflict" title="Inject duplicate UTR conflict for demo">
                 Inject Conflict
               </button>
               <span id="queue-badge" class="status-badge status-badge--emerald">
@@ -234,9 +259,9 @@
 
         <section class="panel" aria-labelledby="integrity-panel-title">
           <div class="panel__header">
-            <h2 id="integrity-panel-title" class="panel__title">Chain Integrity</h2>
+            <h2 id="integrity-panel-title" class="panel__title" data-i18n="chain.title">Chain Integrity</h2>
             <div class="panel__actions">
-              <button id="verify-chain-btn" type="button" class="btn btn--sm">Verify</button>
+              <button id="verify-chain-btn" type="button" class="btn btn--sm" data-i18n="btn.verify">Verify</button>
               <span id="chain-integrity-badge" class="status-badge status-badge--emerald">
                 <span class="status-dot" aria-hidden="true"></span>
                 <span id="chain-integrity-label">VALID</span>
@@ -245,15 +270,15 @@
           </div>
           <div class="panel__body field-stack">
             <div class="kv-row">
-              <span class="kv-label">Genesis Anchor</span>
+              <span class="kv-label" data-i18n="chain.genesis">Genesis Anchor</span>
               <code class="hash-chip mono">0000000000000000</code>
             </div>
             <div class="kv-row">
-              <span class="kv-label">Chain Head</span>
+              <span class="kv-label" data-i18n="chain.head">Chain Head</span>
               <code id="inspector-latest-hash" class="hash-chip mono">0000000000000000</code>
             </div>
             <div class="kv-row">
-              <span class="kv-label">Verified Blocks</span>
+              <span class="kv-label" data-i18n="chain.blocks">Verified Blocks</span>
               <span id="chain-block-count" class="kv-value mono">0 / 0</span>
             </div>
           </div>
@@ -261,7 +286,7 @@
 
         <section class="panel" aria-labelledby="merchants-panel-title">
           <div class="panel__header">
-            <h2 id="merchants-panel-title" class="panel__title">Khata Accounts</h2>
+            <h2 id="merchants-panel-title" class="panel__title" data-i18n="khata.title">Khata Accounts</h2>
             <span id="merchant-count-badge" class="cell-meta mono">0 KHATAS</span>
           </div>
           <ul id="merchant-list" class="queue-list"></ul>
@@ -286,7 +311,7 @@
         <span id="drawer-status-slot"></span>
       </div>
       <button id="drawer-close-btn" type="button" class="btn btn--sm" aria-label="Close inspector">
-        <span>Close</span>
+        <span data-i18n="btn.close">Close</span>
         <kbd class="kbd-hint">Esc</kbd>
       </button>
     </header>
@@ -295,10 +320,10 @@
 
     <footer class="drawer__footer">
       <div class="panel__actions">
-        <button id="drawer-prev-btn" type="button" class="btn btn--sm">Prev Block</button>
-        <button id="drawer-next-btn" type="button" class="btn btn--sm">Next Block</button>
+        <button id="drawer-prev-btn" type="button" class="btn btn--sm" data-i18n="btn.prevBlock">Prev Block</button>
+        <button id="drawer-next-btn" type="button" class="btn btn--sm" data-i18n="btn.nextBlock">Next Block</button>
       </div>
-      <button id="drawer-copy-json-btn" type="button" class="btn btn--sm">Copy JSON</button>
+      <button id="drawer-copy-json-btn" type="button" class="btn btn--sm" data-i18n="btn.copyJson">Copy JSON</button>
     </footer>
   </aside>
 

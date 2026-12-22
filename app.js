@@ -11,15 +11,241 @@ import {
   buildCanonicalPayload,
   computeEntryHash,
   ensureInitialSeed,
+  exportLedgerSnapshot,
   flushSyncQueue,
   GENESIS_HASH,
+  importLedgerSnapshot,
   injectMockConflict,
   recordTransaction,
   resolveConflict,
+  restoreTamperedRecord,
+  simulateTamperRecord,
   verifyHashChain,
 } from './sync.js';
 
 const OFFLINE_PREF_KEY = 'gramledger:manualOffline';
+const LANG_PREF_KEY = 'gramledger:lang';
+
+const I18N = {
+  en: {
+    'btn.sync': 'Sync',
+    'btn.offlineMode': 'Offline Mode',
+    'btn.goOnline': 'Go Online',
+    'btn.exportJson': 'Export JSON',
+    'btn.importJson': 'Import JSON',
+    'btn.print': 'Print',
+    'btn.injectConflict': 'Inject Conflict',
+    'btn.verify': 'Verify',
+    'btn.close': 'Close',
+    'btn.prevBlock': 'Prev Block',
+    'btn.nextBlock': 'Next Block',
+    'btn.copyJson': 'Copy JSON',
+    'btn.copied': 'Copied',
+    'btn.clearFilters': 'Clear Filters',
+    'btn.keepLocal': 'Keep Local',
+    'btn.voidDup': 'Void Duplicate',
+    'btn.inspectDiff': 'Inspect Diff',
+    'btn.simTamper': 'Simulate Tamper',
+    'btn.restoreRecord': 'Restore Record',
+    'kpi.outstanding': 'Outstanding Credit',
+    'kpi.repaid': 'Repaid',
+    'kpi.pending': 'Pending Queue',
+    'kpi.chainHead': 'Chain Head',
+    'entry.title': 'New Transaction',
+    'entry.borrower': 'Borrower / Khata',
+    'entry.borrowerPlaceholder': 'e.g. Ramesh Verma',
+    'entry.amount': 'Amount (₹)',
+    'entry.rail': 'Payment Rail',
+    'entry.railCash': 'Cash Voucher',
+    'entry.railUpi': 'UPI Intent / Ref',
+    'entry.ref': 'UTR / Note',
+    'entry.refPlaceholder': 'UTR or voucher note',
+    'entry.issueCredit': '+ Issue Credit',
+    'entry.recordRepay': '+ Record Repayment',
+    'shortcut.new': 'New',
+    'shortcut.sync': 'Sync',
+    'shortcut.offline': 'Offline',
+    'shortcut.search': 'Search',
+    'shortcut.close': 'Close',
+    'ledger.title': 'Passbook Ledger',
+    'ledger.footerHint': 'Click any ledger row to inspect its SHA-256 chain block, sync payload, or conflict diff.',
+    'tab.all': 'ALL',
+    'tab.synced': 'SYNCED',
+    'tab.pending': 'PENDING',
+    'tab.conflict': 'CONFLICT',
+    'search.label': 'Search borrower, TX ID, UTR, or note',
+    'search.placeholder': 'Search merchant, TX ID, UTR, note (/)',
+    'th.timestamp': 'Timestamp',
+    'th.borrower': 'Borrower',
+    'th.railRef': 'Rail & Ref',
+    'th.status': 'Status',
+    'th.hash': 'Hash',
+    'th.amount': 'Amount (₹)',
+    'queue.title': 'Sync Queue',
+    'chain.title': 'Chain Integrity',
+    'chain.genesis': 'Genesis Anchor',
+    'chain.head': 'Chain Head',
+    'chain.blocks': 'Verified Blocks',
+    'khata.title': 'Khata Accounts',
+    'status.online': 'ONLINE',
+    'status.offline': 'OFFLINE',
+    'status.synced': 'SYNCED',
+    'status.pending': 'PENDING',
+    'status.conflict': 'CONFLICT',
+    'status.voided': 'VOIDED',
+    'status.valid': 'VALID',
+    'status.mismatch': 'MISMATCH',
+    'status.brokenAt': 'BROKEN AT',
+    'status.clear': 'CLEAR',
+    'status.offlineReady': 'OFFLINE READY',
+    'status.caching': 'CACHING',
+    'status.localOnly': 'LOCAL ONLY',
+    'empty.noMatchTitle': 'No matching ledger entries',
+    'empty.noMatchDesc': 'Adjust the active status filter or search query.',
+    'empty.noTxTitle': 'No transactions recorded yet',
+    'empty.noTxDesc': 'Use New Transaction above to issue credit or record a repayment.',
+    'empty.queueTitle': 'Queue clear',
+    'empty.queueDesc': 'All local entries are verified and synced.',
+    'empty.khataTitle': 'No khata accounts',
+    'meta.entry': 'ENTRY',
+    'meta.entries': 'ENTRIES',
+    'meta.khata': 'KHATA',
+    'meta.khatas': 'KHATAS',
+    'meta.repaid': 'Repaid',
+    'drawer.entry': 'Ledger Entry',
+    'drawer.chain': 'SHA-256 Hash Chain',
+    'drawer.diff': 'Conflict Resolution Diff',
+    'drawer.payload': 'Sync Payload JSON',
+    'drawer.borrower': 'Borrower',
+    'drawer.type': 'Type',
+    'drawer.amount': 'Amount',
+    'drawer.railRef': 'Rail & Ref',
+    'drawer.timestamp': 'Timestamp',
+    'drawer.node': 'Origin Node',
+    'drawer.prevHash': 'Previous Block Hash',
+    'drawer.currHash': 'Current Block Hash',
+    'drawer.preImage': 'Canonical Pre-Image',
+  },
+  hi: {
+    'btn.sync': 'सिंक',
+    'btn.offlineMode': 'ऑफ़लाइन मोड',
+    'btn.goOnline': 'ऑनलाइन हों',
+    'btn.exportJson': 'निर्यात JSON',
+    'btn.importJson': 'आयात JSON',
+    'btn.print': 'प्रिंट',
+    'btn.injectConflict': 'टकराव जोड़ें',
+    'btn.verify': 'जाँचें',
+    'btn.close': 'बंद करें',
+    'btn.prevBlock': 'पिछला ब्लॉक',
+    'btn.nextBlock': 'अगला ब्लॉक',
+    'btn.copyJson': 'JSON कॉपी',
+    'btn.copied': 'कॉपी हुआ',
+    'btn.clearFilters': 'फ़िल्टर हटाएँ',
+    'btn.keepLocal': 'स्थानीय रखें',
+    'btn.voidDup': 'डुप्लिकेट रद्द',
+    'btn.inspectDiff': 'अंतर देखें',
+    'btn.simTamper': 'छेड़छाड़ जाँच',
+    'btn.restoreRecord': 'रिकॉर्ड बहाल',
+    'kpi.outstanding': 'बकाया उधार',
+    'kpi.repaid': 'प्राप्त भुगतान',
+    'kpi.pending': 'लंबित कतार',
+    'kpi.chainHead': 'चेन हेड',
+    'entry.title': 'नया लेनदेन',
+    'entry.borrower': 'ग्राहक / खाता',
+    'entry.borrowerPlaceholder': 'जैसे रमेश वर्मा',
+    'entry.amount': 'राशि (₹)',
+    'entry.rail': 'माध्यम',
+    'entry.railCash': 'नकद वाउचर',
+    'entry.railUpi': 'UPI संदर्भ',
+    'entry.ref': 'UTR / नोट',
+    'entry.refPlaceholder': 'UTR या विवरण लिखें',
+    'entry.issueCredit': '+ उधार दें',
+    'entry.recordRepay': '+ भुगतान दर्ज',
+    'shortcut.new': 'नया',
+    'shortcut.sync': 'सिंक',
+    'shortcut.offline': 'ऑफ़लाइन',
+    'shortcut.search': 'खोजें',
+    'shortcut.close': 'बंद',
+    'ledger.title': 'पासबुक बहीखाता',
+    'ledger.footerHint': 'SHA-256 चेन ब्लॉक, सिंक पेलोड या टकराव अंतर देखने के लिए किसी भी पंक्ति पर क्लिक करें।',
+    'tab.all': 'सभी',
+    'tab.synced': 'सिंक',
+    'tab.pending': 'बकाया',
+    'tab.conflict': 'टकराव',
+    'search.label': 'ग्राहक, TX ID, UTR या नोट से खोजें',
+    'search.placeholder': 'ग्राहक, TX ID, UTR, नोट खोजें (/)',
+    'th.timestamp': 'समय',
+    'th.borrower': 'ग्राहक',
+    'th.railRef': 'माध्यम व संदर्भ',
+    'th.status': 'स्थिति',
+    'th.hash': 'हैश',
+    'th.amount': 'राशि (₹)',
+    'queue.title': 'सिंक कतार',
+    'chain.title': 'चेन अखंडता',
+    'chain.genesis': 'जेनेसिस आधार',
+    'chain.head': 'चेन हेड',
+    'chain.blocks': 'सत्यापित ब्लॉक',
+    'khata.title': 'खाता बही',
+    'status.online': 'ऑनलाइन',
+    'status.offline': 'ऑफ़लाइन',
+    'status.synced': 'सिंक',
+    'status.pending': 'बकाया',
+    'status.conflict': 'टकराव',
+    'status.voided': 'रद्द',
+    'status.valid': 'वैध',
+    'status.mismatch': 'अंतर',
+    'status.brokenAt': 'त्रुटि',
+    'status.clear': 'खाली',
+    'status.offlineReady': 'ऑफ़लाइन तैयार',
+    'status.caching': 'कैश जारी',
+    'status.localOnly': 'स्थानीय',
+    'empty.noMatchTitle': 'कोई मिलान प्रविष्टि नहीं',
+    'empty.noMatchDesc': 'स्थिति फ़िल्टर या खोज शब्द बदलकर देखें।',
+    'empty.noTxTitle': 'अभी कोई लेनदेन दर्ज नहीं',
+    'empty.noTxDesc': 'उधार देने या भुगतान दर्ज करने के लिए ऊपर नया लेनदेन भरें।',
+    'empty.queueTitle': 'कतार खाली है',
+    'empty.queueDesc': 'सभी स्थानीय प्रविष्टियाँ सत्यापित और सिंक हैं।',
+    'empty.khataTitle': 'कोई खाता नहीं',
+    'meta.entry': 'प्रविष्टि',
+    'meta.entries': 'प्रविष्टियाँ',
+    'meta.khata': 'खाता',
+    'meta.khatas': 'खाते',
+    'meta.repaid': 'भुगतान',
+    'drawer.entry': 'लेनदेन विवरण',
+    'drawer.chain': 'SHA-256 हैश चेन',
+    'drawer.diff': 'टकराव अंतर विवरण',
+    'drawer.payload': 'सिंक पेलोड JSON',
+    'drawer.borrower': 'ग्राहक',
+    'drawer.type': 'प्रकार',
+    'drawer.amount': 'राशि',
+    'drawer.railRef': 'माध्यम व संदर्भ',
+    'drawer.timestamp': 'समय',
+    'drawer.node': 'नोड',
+    'drawer.prevHash': 'पिछला ब्लॉक हैश',
+    'drawer.currHash': 'वर्तमान ब्लॉक हैश',
+    'drawer.preImage': 'कैनोनिकल प्री-इमेज',
+  },
+};
+
+function readLangPref() {
+  try {
+    return window.localStorage.getItem(LANG_PREF_KEY) === 'hi' ? 'hi' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+function writeLangPref(lang) {
+  try {
+    window.localStorage.setItem(LANG_PREF_KEY, lang);
+  } catch {
+    // Ignore storage restriction errors
+  }
+}
+
+function t(key) {
+  return I18N[state.lang]?.[key] ?? I18N.en[key] ?? key;
+}
 
 function readManualOfflinePref() {
   try {
@@ -37,13 +263,18 @@ function writeManualOfflinePref(value) {
   }
 }
 
+const tamperBackups = new Map();
+
 const state = {
+  lang: readLangPref(),
   browserOnline: navigator.onLine,
   manualOffline: readManualOfflinePref(),
   isSubmitting: false,
   filter: 'ALL',
   search: '',
   selectedTxnId: null,
+  pwaStatusKey: 'status.localOnly',
+  pwaStatusTone: 'muted',
   txns: [],
   merchants: [],
   queue: [],
@@ -52,6 +283,7 @@ const state = {
     verifiedCount: 0,
     totalCount: 0,
     brokenAtSeq: null,
+    brokenAtId: null,
     headHash: GENESIS_HASH,
   },
 };
@@ -81,9 +313,16 @@ const el = {
   receiptHash: document.getElementById('receipt-hash'),
 
   ledgerRowCount: document.getElementById('ledger-row-count'),
+  exportJsonBtn: document.getElementById('export-json-btn'),
+  importJsonBtn: document.getElementById('import-json-btn'),
+  importJsonInput: document.getElementById('import-json-input'),
+  printPassbookBtn: document.getElementById('print-passbook-btn'),
   ledgerTbody: document.getElementById('ledger-tbody'),
   ledgerSearch: document.getElementById('ledger-search'),
   filterTabs: document.querySelectorAll('.tab-btn'),
+
+  printTimestamp: document.getElementById('print-timestamp'),
+  printHeadHash: document.getElementById('print-head-hash'),
 
   injectConflictBtn: document.getElementById('inject-conflict-btn'),
   queueBadge: document.getElementById('queue-badge'),
@@ -97,6 +336,10 @@ const el = {
 
   merchantCountBadge: document.getElementById('merchant-count-badge'),
   merchantList: document.getElementById('merchant-list'),
+
+  pwaStatusBadge: document.getElementById('pwa-status-badge'),
+  pwaStatusLabel: document.getElementById('pwa-status-label'),
+  langButtons: document.querySelectorAll('.lang-btn'),
 
   drawerBackdrop: document.getElementById('drawer-backdrop'),
   drawer: document.getElementById('inspector-drawer'),
@@ -128,10 +371,10 @@ function formatTimestamp(isoString) {
 }
 
 function mapStatusMeta(syncStatus) {
-  if (syncStatus === 'VERIFIED') return { label: 'SYNCED', tone: 'emerald' };
-  if (syncStatus === 'CONFLICT') return { label: 'CONFLICT', tone: 'amber' };
-  if (syncStatus === 'VOIDED') return { label: 'VOIDED', tone: 'muted' };
-  return { label: 'PENDING', tone: 'amber' };
+  if (syncStatus === 'VERIFIED') return { label: t('status.synced'), tone: 'emerald' };
+  if (syncStatus === 'CONFLICT') return { label: t('status.conflict'), tone: 'amber' };
+  if (syncStatus === 'VOIDED') return { label: t('status.voided'), tone: 'muted' };
+  return { label: t('status.pending'), tone: 'amber' };
 }
 
 function createStatusBadge(label, tone) {
@@ -206,11 +449,31 @@ async function runSafely(contextLabel, task) {
   }
 }
 
+function applyI18n() {
+  document.documentElement.lang = state.lang;
+
+  document.querySelectorAll('[data-i18n]').forEach((node) => {
+    const key = node.getAttribute('data-i18n');
+    if (key) node.textContent = t(key);
+  });
+
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+    const key = node.getAttribute('data-i18n-placeholder');
+    if (key) node.setAttribute('placeholder', t(key));
+  });
+
+  el.langButtons.forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.lang === state.lang));
+  });
+
+  setPwaStatus(state.pwaStatusKey, state.pwaStatusTone);
+}
+
 function renderNetworkStatus() {
   const online = isEffectivelyOnline();
 
   el.networkPill.className = `status-badge ${online ? 'status-badge--emerald' : 'status-badge--amber'}`;
-  el.networkLabel.textContent = online ? 'ONLINE' : 'OFFLINE';
+  el.networkLabel.textContent = online ? t('status.online') : t('status.offline');
   el.networkPill.title = online
     ? 'Connected'
     : !state.browserOnline
@@ -218,7 +481,7 @@ function renderNetworkStatus() {
       : 'Simulated offline mode active';
 
   el.toggleOfflineBtn.setAttribute('aria-pressed', String(state.manualOffline));
-  el.toggleOfflineLabel.textContent = state.manualOffline ? 'Go Online' : 'Offline Mode';
+  el.toggleOfflineLabel.textContent = state.manualOffline ? t('btn.goOnline') : t('btn.offlineMode');
 }
 
 function renderTelemetry() {
@@ -241,12 +504,19 @@ function renderTelemetry() {
   el.inspectorLatestHash.textContent = head.slice(0, 16);
   el.chainBlockCount.textContent = `${state.chainStatus.verifiedCount} / ${state.chainStatus.totalCount}`;
 
+  if (el.printHeadHash) {
+    el.printHeadHash.textContent = `HEAD SHA-256: ${head}`;
+  }
+  if (el.printTimestamp) {
+    el.printTimestamp.textContent = `PRINTED: ${formatTimestamp(new Date().toISOString())}`;
+  }
+
   if (state.chainStatus.valid) {
     el.chainIntegrityBadge.className = 'status-badge status-badge--emerald';
-    el.chainIntegrityLabel.textContent = 'VALID';
+    el.chainIntegrityLabel.textContent = t('status.valid');
   } else {
     el.chainIntegrityBadge.className = 'status-badge status-badge--amber';
-    el.chainIntegrityLabel.textContent = 'TAMPERED';
+    el.chainIntegrityLabel.textContent = `${t('status.brokenAt')} ${state.chainStatus.brokenAtId || `#${state.chainStatus.brokenAtSeq}`}`;
   }
 }
 
@@ -277,7 +547,7 @@ function getFilteredTxns() {
 
 function renderLedgerTable() {
   const filtered = getFilteredTxns();
-  el.ledgerRowCount.textContent = `${filtered.length} ${filtered.length === 1 ? 'ENTRY' : 'ENTRIES'}`;
+  el.ledgerRowCount.textContent = `${filtered.length} ${filtered.length === 1 ? t('meta.entry') : t('meta.entries')}`;
   el.ledgerTbody.replaceChildren();
 
   if (!filtered.length) {
@@ -291,14 +561,14 @@ function renderLedgerTable() {
     const title = document.createElement('p');
     title.className = 'empty-state__title';
     title.textContent = state.txns.length
-      ? 'No matching ledger entries'
-      : 'No transactions recorded yet';
+      ? t('empty.noMatchTitle')
+      : t('empty.noTxTitle');
 
     const desc = document.createElement('p');
     desc.className = 'empty-state__desc';
     desc.textContent = state.txns.length
-      ? 'Adjust the active status filter or search query.'
-      : 'Use New Transaction above to issue credit or record a repayment.';
+      ? t('empty.noMatchDesc')
+      : t('empty.noTxDesc');
 
     box.append(createEmptyIcon(), title, desc);
 
@@ -306,13 +576,13 @@ function renderLedgerTable() {
       const resetBtn = document.createElement('button');
       resetBtn.type = 'button';
       resetBtn.className = 'btn btn--sm';
-      resetBtn.textContent = 'Clear Filters';
+      resetBtn.textContent = t('btn.clearFilters');
       resetBtn.addEventListener('click', () => {
         state.filter = 'ALL';
         state.search = '';
         el.ledgerSearch.value = '';
-        el.filterTabs.forEach((t) => {
-          t.setAttribute('aria-selected', String(t.dataset.filter === 'ALL'));
+        el.filterTabs.forEach((tab) => {
+          tab.setAttribute('aria-selected', String(tab.dataset.filter === 'ALL'));
         });
         renderLedgerTable();
       });
@@ -394,13 +664,13 @@ function renderSyncQueue() {
 
   if (count === 0) {
     el.queueBadge.className = 'status-badge status-badge--emerald';
-    badgeText.textContent = 'CLEAR';
+    badgeText.textContent = t('status.clear');
   } else if (conflictCount > 0) {
     el.queueBadge.className = 'status-badge status-badge--amber';
-    badgeText.textContent = 'CONFLICT';
+    badgeText.textContent = t('status.conflict');
   } else {
     el.queueBadge.className = 'status-badge status-badge--amber';
-    badgeText.textContent = 'PENDING';
+    badgeText.textContent = t('status.pending');
   }
   el.queueBadge.append(dot, badgeText);
 
@@ -412,10 +682,10 @@ function renderSyncQueue() {
     box.className = 'empty-state';
     const title = document.createElement('p');
     title.className = 'empty-state__title';
-    title.textContent = 'Queue clear';
+    title.textContent = t('empty.queueTitle');
     const desc = document.createElement('p');
     desc.className = 'empty-state__desc';
-    desc.textContent = 'All local entries are verified and synced.';
+    desc.textContent = t('empty.queueDesc');
     box.append(createEmptyIcon(), title, desc);
     li.appendChild(box);
     el.syncQueueList.appendChild(li);
@@ -459,7 +729,7 @@ function renderSyncQueue() {
       const keepBtn = document.createElement('button');
       keepBtn.type = 'button';
       keepBtn.className = 'btn btn--sm btn--emerald';
-      keepBtn.textContent = 'Keep Local';
+      keepBtn.textContent = t('btn.keepLocal');
       keepBtn.addEventListener('click', () => {
         void runSafely('Resolve conflict', () => handleResolveConflict(item.id, 'KEEP_LOCAL'));
       });
@@ -467,7 +737,7 @@ function renderSyncQueue() {
       const voidBtn = document.createElement('button');
       voidBtn.type = 'button';
       voidBtn.className = 'btn btn--sm';
-      voidBtn.textContent = 'Void Duplicate';
+      voidBtn.textContent = t('btn.voidDup');
       voidBtn.addEventListener('click', () => {
         void runSafely('Resolve conflict', () => handleResolveConflict(item.id, 'VOID_DUPLICATE'));
       });
@@ -475,7 +745,7 @@ function renderSyncQueue() {
       const inspectBtn = document.createElement('button');
       inspectBtn.type = 'button';
       inspectBtn.className = 'btn btn--sm';
-      inspectBtn.textContent = 'Inspect Diff';
+      inspectBtn.textContent = t('btn.inspectDiff');
       inspectBtn.addEventListener('click', () => {
         void runSafely('Inspect conflict', () => openInspector(item.txnId));
       });
@@ -489,7 +759,7 @@ function renderSyncQueue() {
 }
 
 function renderMerchants() {
-  el.merchantCountBadge.textContent = `${state.merchants.length} ${state.merchants.length === 1 ? 'KHATA' : 'KHATAS'}`;
+  el.merchantCountBadge.textContent = `${state.merchants.length} ${state.merchants.length === 1 ? t('meta.khata') : t('meta.khatas')}`;
   el.merchantList.replaceChildren();
   el.merchantSuggestions.replaceChildren();
 
@@ -499,7 +769,7 @@ function renderMerchants() {
     box.className = 'empty-state';
     const title = document.createElement('p');
     title.className = 'empty-state__title';
-    title.textContent = 'No khata accounts';
+    title.textContent = t('empty.khataTitle');
     box.append(createEmptyIcon(), title);
     li.appendChild(box);
     el.merchantList.appendChild(li);
@@ -519,7 +789,7 @@ function renderMerchants() {
     nameEl.textContent = merchant.name;
     const subEl = document.createElement('div');
     subEl.className = 'cell-meta mono';
-    subEl.textContent = `${merchant.khataCode} · Repaid ${formatINR(merchant.totalRepaid)}`;
+    subEl.textContent = `${merchant.khataCode} · ${t('meta.repaid')} ${formatINR(merchant.totalRepaid)}`;
     left.append(nameEl, subEl);
 
     const bal = document.createElement('span');
@@ -633,14 +903,14 @@ async function openInspector(txnId) {
   el.drawerBody.replaceChildren();
 
   // 1. Entry Summary
-  const summary = buildDrawerSection('Ledger Entry');
+  const summary = buildDrawerSection(t('drawer.entry'));
   summary.body.append(
-    createKvRow('Borrower', `${txn.borrowerName} (${txn.khataCode})`),
-    createKvRow('Type', txn.type, true),
-    createKvRow('Amount', `${txn.type === 'REPAYMENT' ? '+' : '-'} ${formatINR(txn.amount)}`, true),
-    createKvRow('Rail & Ref', `${txn.rail} · ${txn.reference}`, true),
-    createKvRow('Timestamp', formatTimestamp(txn.timestamp), true),
-    createKvRow('Origin Node', txn.originNode, true)
+    createKvRow(t('drawer.borrower'), `${txn.borrowerName} (${txn.khataCode})`),
+    createKvRow(t('drawer.type'), txn.type, true),
+    createKvRow(t('drawer.amount'), `${txn.type === 'REPAYMENT' ? '+' : '-'} ${formatINR(txn.amount)}`, true),
+    createKvRow(t('drawer.railRef'), `${txn.rail} · ${txn.reference}`, true),
+    createKvRow(t('drawer.timestamp'), formatTimestamp(txn.timestamp), true),
+    createKvRow(t('drawer.node'), txn.originNode, true)
   );
   el.drawerBody.appendChild(summary.section);
 
@@ -661,21 +931,56 @@ async function openInspector(txnId) {
   const expectedPrev = txnIndex === 0 ? GENESIS_HASH : state.txns[txnIndex - 1].hash;
   const blockValid = recomputed === txn.hash && txn.previousHash === expectedPrev;
 
-  const chainBadge = createStatusBadge(blockValid ? 'VALID' : 'MISMATCH', blockValid ? 'emerald' : 'amber');
-  const chainSec = buildDrawerSection('SHA-256 Hash Chain', chainBadge);
+  const chainBadge = createStatusBadge(blockValid ? t('status.valid') : t('status.mismatch'), blockValid ? 'emerald' : 'amber');
+  const chainSec = buildDrawerSection(t('drawer.chain'), chainBadge);
   const preImage = `${txn.previousHash}|${buildCanonicalPayload(txn)}|${txn.timestamp}`;
   chainSec.body.append(
-    createHashBlock('Previous Block Hash', txn.previousHash),
-    createHashBlock('Current Block Hash', txn.hash),
-    createHashBlock('Canonical Pre-Image', preImage)
+    createHashBlock(t('drawer.prevHash'), txn.previousHash),
+    createHashBlock(t('drawer.currHash'), txn.hash),
+    createHashBlock(t('drawer.preImage'), preImage)
   );
+
+  const backupAmount =
+    tamperBackups.get(txn.id) ??
+    (typeof txn._tamperOriginalAmount === 'number' ? txn._tamperOriginalAmount : null);
+  const isTampered = backupAmount !== null;
+
+  const tamperActions = document.createElement('div');
+  tamperActions.className = 'queue-item__actions';
+  const tamperBtn = document.createElement('button');
+  tamperBtn.type = 'button';
+  tamperBtn.id = 'drawer-tamper-btn';
+  tamperBtn.className = `btn btn--sm${isTampered ? ' btn--emerald' : ''}`;
+  tamperBtn.textContent = isTampered ? t('btn.restoreRecord') : t('btn.simTamper');
+  tamperBtn.addEventListener('click', () => {
+    void runSafely(isTampered ? 'Restore record' : 'Simulate tamper', async () => {
+      if (isTampered) {
+        await restoreTamperedRecord(txn.id, backupAmount);
+        tamperBackups.delete(txn.id);
+        await refreshAllState();
+        showReceiptBanner(`Restored ${txn.id} — SHA-256 chain integrity VALID.`, txn.shortHash, 'emerald');
+      } else {
+        tamperBackups.set(txn.id, Number(txn.amount));
+        await simulateTamperRecord(txn.id, Number(txn.amount));
+        await refreshAllState();
+        showReceiptBanner(
+          `Tamper simulated on ${txn.id} (+₹1 without re-hashing) — chain BROKEN AT ${txn.id}.`,
+          txn.shortHash,
+          'amber'
+        );
+      }
+    });
+  });
+  tamperActions.appendChild(tamperBtn);
+  chainSec.body.appendChild(tamperActions);
+
   el.drawerBody.appendChild(chainSec.section);
 
   // 3. Conflict Resolution Diff (if conflict or resolved conflict note present)
   if (txn.syncStatus === 'CONFLICT' || txn.conflictReason) {
     const colliding = findCollidingTxn(txn);
     const diffBadge = createStatusBadge(txn.syncStatus === 'CONFLICT' ? 'CONFLICT' : 'RESOLVED', txn.syncStatus === 'CONFLICT' ? 'amber' : 'emerald');
-    const diffSec = buildDrawerSection('Conflict Resolution Diff', diffBadge);
+    const diffSec = buildDrawerSection(t('drawer.diff'), diffBadge);
 
     if (txn.conflictReason) {
       const reason = document.createElement('div');
@@ -723,7 +1028,7 @@ async function openInspector(txnId) {
       const keepBtn = document.createElement('button');
       keepBtn.type = 'button';
       keepBtn.className = 'btn btn--sm btn--emerald';
-      keepBtn.textContent = 'Keep Local';
+      keepBtn.textContent = t('btn.keepLocal');
       keepBtn.addEventListener('click', () => {
         void runSafely('Resolve conflict', () => handleResolveConflict(queueItem.id, 'KEEP_LOCAL'));
       });
@@ -731,7 +1036,7 @@ async function openInspector(txnId) {
       const voidBtn = document.createElement('button');
       voidBtn.type = 'button';
       voidBtn.className = 'btn btn--sm';
-      voidBtn.textContent = 'Void Duplicate';
+      voidBtn.textContent = t('btn.voidDup');
       voidBtn.addEventListener('click', () => {
         void runSafely('Resolve conflict', () => handleResolveConflict(queueItem.id, 'VOID_DUPLICATE'));
       });
@@ -745,7 +1050,7 @@ async function openInspector(txnId) {
 
   // 4. Sync Payload JSON
   const payloadObj = buildSyncPayload(txn, queueItem);
-  const jsonSec = buildDrawerSection('Sync Payload JSON');
+  const jsonSec = buildDrawerSection(t('drawer.payload'));
   const pre = document.createElement('pre');
   pre.className = 'json-pre';
   pre.textContent = JSON.stringify(payloadObj, null, 2);
@@ -754,13 +1059,13 @@ async function openInspector(txnId) {
 
   el.drawerPrevBtn.disabled = txnIndex <= 0;
   el.drawerNextBtn.disabled = txnIndex >= state.txns.length - 1;
-  el.drawerCopyJsonBtn.textContent = 'Copy JSON';
+  el.drawerCopyJsonBtn.textContent = t('btn.copyJson');
   el.drawerCopyJsonBtn.onclick = async () => {
     try {
       await navigator.clipboard.writeText(pre.textContent);
-      el.drawerCopyJsonBtn.textContent = 'Copied';
+      el.drawerCopyJsonBtn.textContent = t('btn.copied');
       setTimeout(() => {
-        el.drawerCopyJsonBtn.textContent = 'Copy JSON';
+        el.drawerCopyJsonBtn.textContent = t('btn.copyJson');
       }, 1200);
     } catch {
       el.drawerCopyJsonBtn.textContent = 'Copy N/A';
@@ -974,10 +1279,84 @@ function bindEvents() {
         );
       } else {
         showReceiptBanner(
-          `Chain tamper alert at SEQ #${state.chainStatus.brokenAtSeq}.`,
+          `Chain broken at ${state.chainStatus.brokenAtId || `SEQ #${state.chainStatus.brokenAtSeq}`}.`,
           state.chainStatus.headHash.slice(0, 8),
           'amber'
         );
+      }
+    });
+  });
+
+  el.exportJsonBtn.addEventListener('click', () => {
+    void runSafely('Export JSON', async () => {
+      const snapshot = await exportLedgerSnapshot();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = snapshot.exportedAt.slice(0, 10);
+      link.href = url;
+      link.download = `gramledger-export-${stamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showReceiptBanner(
+        `Exported ${snapshot.ledger_txns.length} transaction(s) (${snapshot.chainValid ? 'VALID' : 'BROKEN'}).`,
+        snapshot.headHash.slice(0, 8),
+        snapshot.chainValid ? 'emerald' : 'amber'
+      );
+    });
+  });
+
+  el.importJsonBtn.addEventListener('click', () => {
+    el.importJsonInput.click();
+  });
+
+  el.importJsonInput.addEventListener('change', () => {
+    const file = el.importJsonInput.files?.[0];
+    el.importJsonInput.value = '';
+    if (!file) return;
+
+    void runSafely('Import JSON', async () => {
+      const rawText = await file.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        throw new Error('Malformed JSON file — unable to parse.');
+      }
+
+      const result = await importLedgerSnapshot(parsed);
+      tamperBackups.clear();
+      closeInspector();
+      await refreshAllState();
+      showReceiptBanner(
+        `Imported ${result.importedCount} verified transaction(s) cleanly.`,
+        result.headHash.slice(0, 8),
+        'emerald'
+      );
+    });
+  });
+
+  el.printPassbookBtn.addEventListener('click', () => {
+    renderTelemetry();
+    window.print();
+  });
+
+  el.langButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextLang = btn.dataset.lang === 'hi' ? 'hi' : 'en';
+      if (state.lang === nextLang) return;
+      state.lang = nextLang;
+      writeLangPref(nextLang);
+      applyI18n();
+      renderNetworkStatus();
+      renderTelemetry();
+      renderLedgerTable();
+      renderSyncQueue();
+      renderMerchants();
+      if (state.selectedTxnId) {
+        void runSafely('Refresh inspector', () => openInspector(state.selectedTxnId));
       }
     });
   });
@@ -1031,12 +1410,22 @@ function bindEvents() {
     );
   });
 
-  // Keyboard shortcuts: N (New), S (Sync), O (Offline), / (Search), Esc (Close)
+  // Keyboard shortcuts: N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       if (state.selectedTxnId) {
         event.preventDefault();
         closeInspector();
+        return;
+      }
+      if (document.activeElement === el.ledgerSearch) {
+        event.preventDefault();
+        if (state.search || el.ledgerSearch.value) {
+          state.search = '';
+          el.ledgerSearch.value = '';
+          renderLedgerTable();
+        }
+        el.ledgerSearch.blur();
         return;
       }
       if (document.activeElement instanceof HTMLElement) {
@@ -1065,11 +1454,53 @@ function bindEvents() {
   });
 }
 
+function setPwaStatus(statusKey, tone) {
+  state.pwaStatusKey = statusKey;
+  state.pwaStatusTone = tone;
+  if (!el.pwaStatusBadge || !el.pwaStatusLabel) return;
+  el.pwaStatusBadge.className = `status-badge status-badge--${tone}`;
+  el.pwaStatusLabel.textContent = t(statusKey);
+}
+
+async function requestPersistentStorage() {
+  if (typeof navigator.storage?.persist !== 'function') return false;
+  const alreadyPersisted = await navigator.storage.persisted?.();
+  if (alreadyPersisted) return true;
+  return navigator.storage.persist();
+}
+
+async function registerServiceWorker() {
+  const isSupportedContext =
+    'serviceWorker' in navigator &&
+    (window.location.protocol === 'https:' ||
+      window.location.protocol === 'http:');
+
+  if (!isSupportedContext) {
+    setPwaStatus('status.localOnly', 'muted');
+    return;
+  }
+
+  const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+
+  if (registration.active) {
+    setPwaStatus('status.offlineReady', 'emerald');
+  } else {
+    setPwaStatus('status.caching', 'amber');
+  }
+
+  await navigator.serviceWorker.ready;
+  setPwaStatus('status.offlineReady', 'emerald');
+}
+
 async function bootstrap() {
+  applyI18n();
   await openLedgerDB();
   await ensureInitialSeed();
   bindEvents();
   await refreshAllState();
+
+  void runSafely('Persistent storage', requestPersistentStorage);
+  void runSafely('Service worker registration', registerServiceWorker);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
