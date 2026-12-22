@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger">
+  <title>GramLedger — Micro-Credit &amp; UPI Sync Ledger</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%2318181B'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='6' x2='11' y2='6' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='9.5' x2='9' y2='9.5' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Top Operational Instrument Bar -->
+  <header class="instrument-bar" role="banner">
+    <div class="instrument-bar__inner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="2" width="12" height="12" rx="1" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="5" y1="5.5" x2="11" y2="5.5" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="5" y1="8.5" x2="11" y2="8.5" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="5" y1="11.5" x2="8.5" y2="11.5" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">GramLedger</h1>
+          <span class="brand-meta mono">UP-BLK-04 · KENDRA-01</span>
+        </div>
+      </div>
+
+      <div class="instrument-controls">
+        <span id="network-status-pill" class="status-badge status-badge--emerald" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="network-status-label">ONLINE</span>
+        </span>
+
+        <button id="toggle-offline-btn" type="button" class="btn btn--sm" aria-pressed="false" title="Toggle Offline Mode (Shortcut: O)">
+          <span id="toggle-offline-label">Offline Mode</span>
+          <kbd class="kbd-hint">O</kbd>
+        </button>
+
+        <button id="sync-now-btn" type="button" class="btn btn--primary btn--sm" title="Trigger Sync (Shortcut: S)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.5 8A5.5 5.5 0 0 1 3.7 11.4M2.5 8A5.5 5.5 0 0 1 12.3 4.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+            <polyline points="11 4.5 13 4.5 13 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+            <polyline points="5 11.5 3 11.5 3 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+          </svg>
+          <span>Sync</span>
+          <span id="header-pending-count" class="mono">(0)</span>
+          <kbd class="kbd-hint">S</kbd>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Working Ledger Workspace -->
+  <main class="app-shell">
+    <!-- Live Telemetry Strip -->
+    <section class="telemetry-strip" aria-label="Ledger summary metrics">
+      <div class="telemetry-cell telemetry-cell--numeric">
+        <span class="telemetry-label">Outstanding Credit</span>
+        <span id="kpi-outstanding" class="telemetry-value mono">₹0.00</span>
+      </div>
+      <div class="telemetry-cell telemetry-cell--numeric">
+        <span class="telemetry-label">Repaid</span>
+        <span id="kpi-repaid" class="telemetry-value telemetry-value--emerald mono">₹0.00</span>
+      </div>
+      <div class="telemetry-cell telemetry-cell--numeric">
+        <span class="telemetry-label">Pending Queue</span>
+        <span id="kpi-pending" class="telemetry-value telemetry-value--amber mono">0</span>
+      </div>
+      <div class="telemetry-cell telemetry-cell--numeric">
+        <span class="telemetry-label">Chain Head</span>
+        <span id="kpi-chain-head" class="telemetry-value mono">00000000</span>
+      </div>
+    </section>
+
+    <!-- Primary Ledger + Inspector Rail -->
+    <div class="workspace-grid">
+      <!-- Primary Column -->
+      <div class="workspace-primary">
+        <!-- Quick Voucher Entry Panel -->
+        <section class="panel" aria-labelledby="entry-panel-title">
+          <div class="panel__header">
+            <h2 id="entry-panel-title" class="panel__title">New Transaction</h2>
+            <kbd class="kbd-hint" title="Press N to focus">N</kbd>
+          </div>
+          <div class="panel__body">
+            <form id="ledger-entry-form" class="entry-form" autocomplete="off">
+              <div class="entry-fields">
+                <div class="field">
+                  <label class="field__label" for="borrower-name">Borrower / Khata</label>
+                  <input
+                    id="borrower-name"
+                    name="borrowerName"
+                    type="text"
+                    list="merchant-suggestions"
+                    class="field__control"
+                    placeholder="e.g. Ramesh Verma"
+                    required
+                  >
+                  <datalist id="merchant-suggestions"></datalist>
+                </div>
+
+                <div class="field">
+                  <label class="field__label" for="entry-amount">Amount (₹)</label>
+                  <input
+                    id="entry-amount"
+                    name="amount"
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    class="field__control field__control--numeric mono"
+                    placeholder="0.00"
+                    required
+                  >
+                </div>
+
+                <div class="field">
+                  <label class="field__label" for="entry-rail">Payment Rail</label>
+                  <select id="entry-rail" name="rail" class="field__control">
+                    <option value="CASH">Cash Voucher</option>
+                    <option value="UPI">UPI Intent / Ref</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label class="field__label" for="entry-ref">UTR / Note</label>
+                  <input
+                    id="entry-ref"
+                    name="reference"
+                    type="text"
+                    class="field__control mono"
+                    placeholder="UTR or voucher note"
+                  >
+                </div>
+              </div>
+
+              <div class="entry-actions">
+                <div class="entry-actions__buttons">
+                  <button type="submit" data-tx-type="CREDIT" class="btn btn--primary">
+                    + Issue Credit
+                  </button>
+                  <button type="submit" data-tx-type="REPAYMENT" class="btn btn--emerald">
+                    + Record Repayment
+                  </button>
+                </div>
+
+                <div class="shortcut-strip" aria-label="Keyboard shortcuts">
+                  <span class="shortcut-item"><kbd class="kbd-hint">N</kbd> New</span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">S</kbd> Sync</span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">O</kbd> Offline</span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">/</kbd> Search</span>
+                  <span class="shortcut-item"><kbd class="kbd-hint">Esc</kbd> Close</span>
+                </div>
+              </div>
+
+              <div id="receipt-banner" class="receipt-banner" role="status" aria-live="polite" hidden>
+                <span id="receipt-message"></span>
+                <code id="receipt-hash" class="hash-chip mono"></code>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- Passbook Ledger Table Panel -->
+        <section class="panel" aria-labelledby="ledger-panel-title">
+          <div class="panel__header">
+            <h2 id="ledger-panel-title" class="panel__title">Passbook Ledger</h2>
+            <span id="ledger-row-count" class="cell-meta mono">0 ENTRIES</span>
+          </div>
+
+          <div class="ledger-toolbar">
+            <div class="tab-group" role="tablist" aria-label="Filter ledger entries">
+              <button type="button" class="tab-btn" role="tab" aria-selected="true" data-filter="ALL">All</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="PENDING">Pending</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="CONFLICT">Conflicts</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-filter="VERIFIED">Synced</button>
+            </div>
+
+            <div class="search-box">
+              <svg class="search-box__icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/>
+                <line x1="10.5" y1="10.5" x2="14" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+              </svg>
+              <label for="ledger-search" class="sr-only">Search borrower, UTR, or hash</label>
+              <input
+                id="ledger-search"
+                type="search"
+                class="field__control search-box__input"
+                placeholder="Search borrower, UTR, hash (/)"
+              >
+            </div>
+          </div>
+
+          <div class="ledger-table-wrap">
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col">Timestamp</th>
+                  <th scope="col">Borrower</th>
+                  <th scope="col">Rail &amp; Ref</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Hash</th>
+                  <th scope="col" class="is-right">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="panel__footer">
+            Click any ledger row to inspect its SHA-256 chain block, sync payload, or conflict diff.
+          </div>
+        </section>
+      </div>
+
+      <!-- Secondary Column: Sync Queue, Chain Integrity & Khata Balances -->
+      <aside class="sync-inspector" aria-label="Sync and integrity rail">
+        <section class="panel" aria-labelledby="sync-panel-title">
+          <div class="panel__header">
+            <h2 id="sync-panel-title" class="panel__title">Sync Queue</h2>
+            <div class="panel__actions">
+              <button id="inject-conflict-btn" type="button" class="btn btn--sm" title="Inject duplicate UTR conflict for demo">
+                Inject Conflict
+              </button>
+              <span id="queue-badge" class="status-badge status-badge--emerald">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span>CLEAR</span>
+              </span>
+            </div>
+          </div>
+          <ul id="sync-queue-list" class="queue-list"></ul>
+        </section>
+
+        <section class="panel" aria-labelledby="integrity-panel-title">
+          <div class="panel__header">
+            <h2 id="integrity-panel-title" class="panel__title">Chain Integrity</h2>
+            <div class="panel__actions">
+              <button id="verify-chain-btn" type="button" class="btn btn--sm">Verify</button>
+              <span id="chain-integrity-badge" class="status-badge status-badge--emerald">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="chain-integrity-label">VALID</span>
+              </span>
+            </div>
+          </div>
+          <div class="panel__body field-stack">
+            <div class="kv-row">
+              <span class="kv-label">Genesis Anchor</span>
+              <code class="hash-chip mono">0000000000000000</code>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">Chain Head</span>
+              <code id="inspector-latest-hash" class="hash-chip mono">0000000000000000</code>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">Verified Blocks</span>
+              <span id="chain-block-count" class="kv-value mono">0 / 0</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="merchants-panel-title">
+          <div class="panel__header">
+            <h2 id="merchants-panel-title" class="panel__title">Khata Accounts</h2>
+            <span id="merchant-count-badge" class="cell-meta mono">0 KHATAS</span>
+          </div>
+          <ul id="merchant-list" class="queue-list"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Slide-Over Transaction Inspector Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside
+    id="inspector-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+    aria-hidden="true"
+  >
+    <header class="drawer__header">
+      <div class="drawer__title-group">
+        <h2 id="drawer-title" class="drawer__title mono">TX-0000</h2>
+        <span id="drawer-status-slot"></span>
+      </div>
+      <button id="drawer-close-btn" type="button" class="btn btn--sm" aria-label="Close inspector">
+        <span>Close</span>
+        <kbd class="kbd-hint">Esc</kbd>
+      </button>
+    </header>
+
+    <div id="drawer-body" class="drawer__body"></div>
+
+    <footer class="drawer__footer">
+      <div class="panel__actions">
+        <button id="drawer-prev-btn" type="button" class="btn btn--sm">Prev Block</button>
+        <button id="drawer-next-btn" type="button" class="btn btn--sm">Next Block</button>
+      </div>
+      <button id="drawer-copy-json-btn" type="button" class="btn btn--sm">Copy JSON</button>
+    </footer>
+  </aside>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
