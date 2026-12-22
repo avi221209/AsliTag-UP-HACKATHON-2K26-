@@ -1,0 +1,354 @@
+/**
+ * GramLedger — IndexedDB Persistence Engine
+ *
+ * Object Stores:
+ *  - `merchants`:    Borrower / rural khata accounts with live outstanding balances.
+ *  - `ledger_txns`:  Append-only, SHA-256 hash-chained micro-credit & repayment records.
+ *  - `sync_queue`:   Outbound offline queue & detected conflicts awaiting resolution.
+ */
+
+export const DB_NAME = 'gramledger-v1';
+export const DB_VERSION = 1;
+
+export const STORES = {
+  MERCHANTS: 'merchants',
+  LEDGER_TXNS: 'ledger_txns',
+  SYNC_QUEUE: 'sync_queue',
+};
+
+let dbPromise = null;
+
+/**
+ * Promisify a single IDBRequest.
+ * @template T
+ * @param {IDBRequest<T>} request
+ * @returns {Promise<T>}
+ */
+function reqToPromise(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('IndexedDB request failed'));
+  });
+}
+
+/**
+ * Promisify an IDBTransaction completion.
+ * @param {IDBTransaction} tx
+ * @returns {Promise<void>}
+ */
+function txDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('IndexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error || new Error('IndexedDB transaction aborted'));
+  });
+}
+
+/**
+ * Open and upgrade the GramLedger IndexedDB database.
+ * @returns {Promise<IDBDatabase>}
+ */
+export function openLedgerDB() {
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+    request.onupgradeneeded = (event) => {
+      const db = event.target.result;
+
+      if (!db.objectStoreNames.contains(STORES.MERCHANTS)) {
+        const merchantStore = db.createObjectStore(STORES.MERCHANTS, { keyPath: 'id' });
+        merchantStore.createIndex('name', 'name', { unique: false });
+        merchantStore.createIndex('khataCode', 'khataCode', { unique: true });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.LEDGER_TXNS)) {
+        const txnStore = db.createObjectStore(STORES.LEDGER_TXNS, { keyPath: 'id' });
+        txnStore.createIndex('seq', 'seq', { unique: true });
+        txnStore.createIndex('merchantId', 'merchantId', { unique: false });
+        txnStore.createIndex('syncStatus', 'syncStatus', { unique: false });
+        txnStore.createIndex('reference', 'reference', { unique: false });
+        txnStore.createIndex('hash', 'hash', { unique: true });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.SYNC_QUEUE)) {
+        const queueStore = db.createObjectStore(STORES.SYNC_QUEUE, { keyPath: 'id' });
+        queueStore.createIndex('status', 'status', { unique: false });
+        queueStore.createIndex('txnId', 'txnId', { unique: true });
+        queueStore.createIndex('seq', 'seq', { unique: false });
+      }
+    };
+
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+
+    request.onerror = () => {
+      dbPromise = null;
+      reject(request.error || new Error('Failed to open IndexedDB'));
+    };
+  });
+
+  return dbPromise;
+}
+
+/**
+ * Normalize a borrower name into a deterministic merchant ID slug.
+ * @param {string} name
+ * @returns {string}
+ */
+export function normalizeMerchantId(name) {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `khata-${slug || 'unknown'}`;
+}
+
+/**
+ * Generate a deterministic-looking KH code from merchant count.
+ * @param {number} index
+ * @returns {string}
+ */
+function formatKhataCode(index) {
+  return `KH-${String(101 + index).padStart(3, '0')}`;
+}
+
+/**
+ * Retrieve all records from an object store.
+ * @param {string} storeName
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+export async function getAllFromStore(storeName) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(storeName, 'readonly');
+  const store = tx.objectStore(storeName);
+  const [results] = await Promise.all([reqToPromise(store.getAll()), txDone(tx)]);
+  return results;
+}
+
+/**
+ * Retrieve all ledger transactions sorted by ascending `seq`.
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+export async function listLedgerEntries() {
+  const txns = await getAllFromStore(STORES.LEDGER_TXNS);
+  return txns.sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * Retrieve all merchants sorted by outstanding balance descending.
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+export async function listMerchants() {
+  const merchants = await getAllFromStore(STORES.MERCHANTS);
+  return merchants.sort((a, b) => b.outstanding - a.outstanding);
+}
+
+/**
+ * Retrieve all items in `sync_queue` sorted by `seq` ascending.
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+export async function listSyncQueue() {
+  const items = await getAllFromStore(STORES.SYNC_QUEUE);
+  return items.sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * Recompute merchant balance fields from all non-voided transactions.
+ * @param {Record<string, any>} merchant
+ * @param {Array<Record<string, any>>} merchantTxns
+ * @returns {Record<string, any>}
+ */
+function recomputeMerchantRecord(merchant, merchantTxns) {
+  let totalCredit = 0;
+  let totalRepaid = 0;
+  let lastTxnHash = merchant.lastTxnHash || '';
+
+  for (const txn of merchantTxns) {
+    if (txn.syncStatus === 'VOIDED') continue;
+    if (txn.type === 'CREDIT') {
+      totalCredit += Number(txn.amount);
+    } else if (txn.type === 'REPAYMENT') {
+      totalRepaid += Number(txn.amount);
+    }
+    lastTxnHash = txn.hash;
+  }
+
+  return {
+    ...merchant,
+    totalCredit: Number(totalCredit.toFixed(2)),
+    totalRepaid: Number(totalRepaid.toFixed(2)),
+    outstanding: Number((totalCredit - totalRepaid).toFixed(2)),
+    lastTxnHash,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Atomically persist a chained transaction, update/create its merchant khata,
+ * and optionally enqueue it in `sync_queue`.
+ *
+ * @param {Object} params
+ * @param {string} params.borrowerName
+ * @param {'CREDIT'|'REPAYMENT'} params.type
+ * @param {number} params.amount
+ * @param {'CASH'|'UPI'} params.rail
+ * @param {string} params.reference
+ * @param {string} params.timestamp
+ * @param {number} params.seq
+ * @param {string} params.id
+ * @param {string} params.previousHash
+ * @param {string} params.hash
+ * @param {'PENDING_SYNC'|'VERIFIED'|'CONFLICT'} params.syncStatus
+ * @param {string} [params.originNode]
+ * @param {boolean} [params.enqueueSync]
+ * @param {string} [params.conflictReason]
+ * @returns {Promise<{ txn: Record<string, any>, merchant: Record<string, any>, queueItem: Record<string, any> | null }>}
+ */
+export async function commitLedgerTransaction(params) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(
+    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE],
+    'readwrite'
+  );
+
+  const merchantStore = tx.objectStore(STORES.MERCHANTS);
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+  const queueStore = tx.objectStore(STORES.SYNC_QUEUE);
+
+  const merchantId = normalizeMerchantId(params.borrowerName);
+  const existingMerchant = await reqToPromise(merchantStore.get(merchantId));
+  const allMerchants = existingMerchant ? [] : await reqToPromise(merchantStore.getAll());
+
+  const merchant = existingMerchant || {
+    id: merchantId,
+    name: params.borrowerName.trim(),
+    khataCode: formatKhataCode(allMerchants.length),
+    totalCredit: 0,
+    totalRepaid: 0,
+    outstanding: 0,
+    lastTxnHash: '',
+    createdAt: params.timestamp,
+    updatedAt: params.timestamp,
+  };
+
+  const txnRecord = {
+    id: params.id,
+    seq: params.seq,
+    merchantId: merchant.id,
+    borrowerName: merchant.name,
+    khataCode: merchant.khataCode,
+    type: params.type,
+    amount: Number(Number(params.amount).toFixed(2)),
+    rail: params.rail,
+    reference: (params.reference || '').trim() || `VCH-${String(params.seq).padStart(3, '0')}`,
+    timestamp: params.timestamp,
+    previousHash: params.previousHash,
+    hash: params.hash,
+    shortHash: params.hash.slice(0, 8),
+    syncStatus: params.syncStatus,
+    originNode: params.originNode || 'UP-BLK-04',
+    conflictReason: params.conflictReason || null,
+    syncedAt: params.syncStatus === 'VERIFIED' ? params.timestamp : null,
+  };
+
+  await reqToPromise(txnStore.add(txnRecord));
+
+  const merchantIndex = txnStore.index('merchantId');
+  const merchantTxns = await reqToPromise(merchantIndex.getAll(merchant.id));
+  merchantTxns.sort((a, b) => a.seq - b.seq);
+  const updatedMerchant = recomputeMerchantRecord(merchant, merchantTxns);
+  await reqToPromise(merchantStore.put(updatedMerchant));
+
+  let queueItem = null;
+  if (params.enqueueSync) {
+    queueItem = {
+      id: `Q-${String(params.seq).padStart(4, '0')}`,
+      txnId: txnRecord.id,
+      seq: txnRecord.seq,
+      merchantId: merchant.id,
+      borrowerName: merchant.name,
+      reference: txnRecord.reference,
+      shortHash: txnRecord.shortHash,
+      amount: txnRecord.amount,
+      type: txnRecord.type,
+      rail: txnRecord.rail,
+      status: params.syncStatus,
+      conflictReason: params.conflictReason || null,
+      createdAt: params.timestamp,
+      attempts: 0,
+    };
+    await reqToPromise(queueStore.put(queueItem));
+  }
+
+  await txDone(tx);
+  return { txn: txnRecord, merchant: updatedMerchant, queueItem };
+}
+
+/**
+ * Update a queue item and its corresponding ledger transaction atomically,
+ * removing resolved items from `sync_queue` when committed as VERIFIED or VOIDED.
+ *
+ * @param {string} queueId
+ * @param {{ syncStatus: 'VERIFIED'|'CONFLICT'|'VOIDED', conflictReason?: string | null, syncedAt?: string | null, removeFromQueue?: boolean }} update
+ * @returns {Promise<void>}
+ */
+export async function updateQueueAndTransaction(queueId, update) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(
+    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE],
+    'readwrite'
+  );
+
+  const merchantStore = tx.objectStore(STORES.MERCHANTS);
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+  const queueStore = tx.objectStore(STORES.SYNC_QUEUE);
+
+  const queueItem = await reqToPromise(queueStore.get(queueId));
+  if (!queueItem) {
+    await txDone(tx);
+    return;
+  }
+
+  const txn = await reqToPromise(txnStore.get(queueItem.txnId));
+  if (txn) {
+    const nextTxn = {
+      ...txn,
+      syncStatus: update.syncStatus,
+      conflictReason: update.conflictReason !== undefined ? update.conflictReason : txn.conflictReason,
+      syncedAt: update.syncedAt !== undefined ? update.syncedAt : txn.syncedAt,
+    };
+    await reqToPromise(txnStore.put(nextTxn));
+
+    const merchant = await reqToPromise(merchantStore.get(txn.merchantId));
+    if (merchant) {
+      const merchantTxns = await reqToPromise(txnStore.index('merchantId').getAll(txn.merchantId));
+      merchantTxns.sort((a, b) => a.seq - b.seq);
+      await reqToPromise(merchantStore.put(recomputeMerchantRecord(merchant, merchantTxns)));
+    }
+  }
+
+  if (update.removeFromQueue) {
+    await reqToPromise(queueStore.delete(queueId));
+  } else {
+    await reqToPromise(
+      queueStore.put({
+        ...queueItem,
+        status: update.syncStatus,
+        conflictReason: update.conflictReason !== undefined ? update.conflictReason : queueItem.conflictReason,
+        attempts: (queueItem.attempts || 0) + 1,
+        lastAttemptAt: new Date().toISOString(),
+      })
+    );
+  }
+
+  await txDone(tx);
+}
