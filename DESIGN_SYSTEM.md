@@ -1,6 +1,6 @@
-# GramLedger Design System
+# Aslitag Design System
 
-**Project:** GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger (Hack Uttar Pradesh 2026)  
+**Project:** Aslitag — Offline-First Rural Micro-Credit & UPI Sync Ledger (Hack Uttar Pradesh 2026)  
 **Aesthetic Direction:** Sunlit utilitarian field instrument meets a physical banking passbook. High contrast, zero visual noise, deterministic numeric alignment, and crisp `1px` structural hairlines.
 
 ---
@@ -83,7 +83,7 @@ font-feature-settings: "tnum" 1, "zero" 1;
 
 ## 5. Layout Architecture (Mobile-First)
 
-1. **Top Instrument Bar (`header.instrument-bar`):** Sticky `48px`–`56px` utility bar containing the `GramLedger` mark, active branch/agent ID, live Online/Offline indicator pill, pending sync counter, and `Sync Now` action.
+1. **Top Instrument Bar (`header.instrument-bar`):** Sticky `48px`–`56px` utility bar containing the `Aslitag` mark, active branch/agent ID, live Online/Offline indicator pill, pending sync counter, and `Sync Now` action.
 2. **Summary Telemetry Strip (`section.telemetry-strip`):** 4-column responsive grid (2x2 on mobile, 4x1 on desktop) showing:
    - Outstanding Credit (`₹`)
    - Collected Today (`₹`)

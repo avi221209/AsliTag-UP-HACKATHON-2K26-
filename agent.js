@@ -11,8 +11,11 @@
  *  - Gracefully falls back to the Offline Agent on any network/API error
  */
 
+import { verifyHashChain } from './sync.js';
+
 export const SESSION_API_URL_KEY = 'gramledger:copilotApiUrl';
 export const SESSION_API_KEY_KEY = 'gramledger:copilotApiKey';
+export const MAX_AGENT_STEPS = 4;
 
 const UPI_PATTERN = /\b(upi|gpay|phonepe|paytm|bhim|utr|यूपीआई)\b/i;
 const UTR_TOKEN_PATTERN = /\b(UTR[-:]?[A-Z0-9]{4,})\b/i;
@@ -297,6 +300,624 @@ export function detectAnomalies(txns) {
   }
 
   return flagged.sort((a, b) => b.ratio - a.ratio);
+}
+
+function normalizeStatusFilter(status) {
+  const s = String(status || '').trim().toUpperCase();
+  if (s === 'SYNCED' || s === 'VERIFIED') return 'VERIFIED';
+  if (s === 'PENDING' || s === 'PENDING_SYNC') return 'PENDING_SYNC';
+  if (s === 'CONFLICT') return 'CONFLICT';
+  if (s === 'VOIDED') return 'VOIDED';
+  return '';
+}
+
+function extractThresholdFromText(text) {
+  const m = String(text || '').match(
+    /(?:above|over|greater than|more than|exceeding|>|>=|से ऊपर|से अधिक|से ज्यादा)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d{1,2})?)/i
+  );
+  if (!m) return null;
+  const val = Number(m[1].replace(/,/g, ''));
+  return Number.isFinite(val) && val > 0 ? val : null;
+}
+
+function extractMerchantFromText(text, merchants = []) {
+  const raw = String(text || '').trim();
+  if (!raw) return '';
+
+  const sorted = [...merchants].sort((a, b) => (b.name || '').length - (a.name || '').length);
+  for (const m of sorted) {
+    if (!m?.name) continue;
+    const re = new RegExp(`(^|\\s)${escapeRegExp(m.name)}($|\\s|[,.?!])`, 'i');
+    if (re.test(raw)) return m.name;
+  }
+
+  const forMatch = raw.match(/\bfor\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,3})/i);
+  if (forMatch) {
+    return forMatch[1].trim();
+  }
+  return '';
+}
+
+/**
+ * Structured tool registry for multi-step Ledger Copilot execution.
+ */
+export const AGENT_TOOLS = Object.freeze({
+  query_ledger: {
+    name: 'query_ledger',
+    description:
+      'Filter ledger_txns by status (SYNCED|PENDING|CONFLICT), merchant, mode (CASH|UPI), or minAmount/maxAmount.',
+    mutatesState: false,
+    async run(args = {}, ctx = {}) {
+      const txns = Array.isArray(ctx.txns) ? ctx.txns : [];
+      const targetStatus = normalizeStatusFilter(args.status);
+      const merchantNeedle = String(args.merchant || '').trim().toLowerCase();
+      const targetMode = String(args.mode || args.rail || '').trim().toUpperCase();
+      const minAmount =
+        args.minAmount !== undefined && args.minAmount !== null ? Number(args.minAmount) : null;
+      const maxAmount =
+        args.maxAmount !== undefined && args.maxAmount !== null ? Number(args.maxAmount) : null;
+      const targetTxnId = String(args.txnId || '').trim().toUpperCase();
+
+      const matches = txns
+        .filter((txn) => {
+          if (targetTxnId && String(txn.id || '').toUpperCase() !== targetTxnId) return false;
+          if (targetStatus && txn.syncStatus !== targetStatus) return false;
+          if (
+            merchantNeedle &&
+            !String(txn.borrowerName || '').toLowerCase().includes(merchantNeedle)
+          ) {
+            return false;
+          }
+          if (targetMode && (targetMode === 'CASH' || targetMode === 'UPI') && txn.rail !== targetMode) {
+            return false;
+          }
+          const amt = Number(txn.amount || 0);
+          if (minAmount !== null && Number.isFinite(minAmount) && amt <= minAmount) return false;
+          if (maxAmount !== null && Number.isFinite(maxAmount) && amt > maxAmount) return false;
+          return true;
+        })
+        .sort((a, b) => Number(b.seq || 0) - Number(a.seq || 0));
+
+      const totalAmount = matches.reduce((sum, t) => sum + Number(t.amount || 0), 0);
+      const isHi = ctx.lang === 'hi';
+      return {
+        matches,
+        count: matches.length,
+        totalAmount: Number(totalAmount.toFixed(2)),
+        txChips: matches.slice(0, 6).map((t) => ({ txnId: t.id, borrowerName: t.borrowerName })),
+        summary: isHi
+          ? `${matches.length} प्रविष्टि(याँ) मिलीं (${formatINR(totalAmount)})।`
+          : `Matched ${matches.length} transaction(s) (${formatINR(totalAmount)}).`,
+      };
+    },
+  },
+
+  verify_chain: {
+    name: 'verify_chain',
+    description: 'Run SHA-256 hash chain verification across ledger_txns and return valid/broken status.',
+    mutatesState: false,
+    async run(_args = {}, ctx = {}) {
+      const txns = [...(Array.isArray(ctx.txns) ? ctx.txns : [])].sort(
+        (a, b) => Number(a.seq || 0) - Number(b.seq || 0)
+      );
+      const verifier = typeof ctx.verifyHashChain === 'function' ? ctx.verifyHashChain : verifyHashChain;
+      const result = await verifier(txns);
+
+      const txChips = [];
+      if (!result.valid && result.brokenAtId) {
+        const broken = txns.find((t) => t.id === result.brokenAtId);
+        if (broken) txChips.push({ txnId: broken.id, borrowerName: broken.borrowerName });
+      }
+      if (!txChips.length && txns.length) {
+        const headTxn = txns[txns.length - 1];
+        txChips.push({ txnId: headTxn.id, borrowerName: headTxn.borrowerName });
+      }
+
+      const isHi = ctx.lang === 'hi';
+      return {
+        ...result,
+        txChips,
+        summary: result.valid
+          ? isHi
+            ? `चेन वैध (${result.verifiedCount}/${result.totalCount} ब्लॉक, हेड ${(result.headHash || '').slice(0, 8)})।`
+            : `Chain VALID (${result.verifiedCount}/${result.totalCount} blocks, head ${(result.headHash || '').slice(0, 8)}).`
+          : isHi
+            ? `${result.brokenAtId || `SEQ #${result.brokenAtSeq}`} पर चेन भंग (${result.verifiedCount}/${result.totalCount} सत्यापित)।`
+            : `Chain BROKEN AT ${result.brokenAtId || `SEQ #${result.brokenAtSeq}`} (${result.verifiedCount}/${result.totalCount} verified).`,
+      };
+    },
+  },
+
+  find_anomalies: {
+    name: 'find_anomalies',
+    description:
+      'Flag non-voided transactions exceeding 2.5x a merchant mean or exceeding a user-specified minAmount threshold.',
+    mutatesState: false,
+    async run(args = {}, ctx = {}) {
+      const txns = Array.isArray(ctx.txns) ? ctx.txns : [];
+      const merchantNeedle = String(args.merchant || '').trim().toLowerCase();
+      const threshold =
+        args.minAmount !== undefined && args.minAmount !== null
+          ? Number(args.minAmount)
+          : args.threshold !== undefined && args.threshold !== null
+            ? Number(args.threshold)
+            : null;
+
+      const scopedTxns = merchantNeedle
+        ? txns.filter((t) => String(t.borrowerName || '').toLowerCase().includes(merchantNeedle))
+        : txns;
+
+      const meanAnomalies = detectAnomalies(scopedTxns);
+      const flaggedMap = new Map();
+
+      for (const a of meanAnomalies) {
+        flaggedMap.set(a.txnId, {
+          ...a,
+          reason: `${a.ratio}x mean ${formatINR(a.mean)}`,
+        });
+      }
+
+      if (threshold !== null && Number.isFinite(threshold) && threshold > 0) {
+        for (const t of scopedTxns) {
+          if (t.syncStatus === 'VOIDED') continue;
+          const amt = Number(t.amount || 0);
+          if (amt > threshold && !flaggedMap.has(t.id)) {
+            flaggedMap.set(t.id, {
+              txnId: t.id,
+              borrowerName: t.borrowerName,
+              amount: amt,
+              mean: amt,
+              ratio: 1,
+              reason: `> ${formatINR(threshold)} threshold`,
+            });
+          } else if (amt > threshold && flaggedMap.has(t.id)) {
+            const prev = flaggedMap.get(t.id);
+            flaggedMap.set(t.id, {
+              ...prev,
+              reason: `${prev.reason} & > ${formatINR(threshold)}`,
+            });
+          }
+        }
+      }
+
+      const anomalies = [...flaggedMap.values()].sort((a, b) => b.amount - a.amount);
+      const txChips = anomalies.slice(0, 6).map((a) => ({
+        txnId: a.txnId,
+        borrowerName: a.borrowerName,
+      }));
+
+      const isHi = ctx.lang === 'hi';
+      const scopeLabel = args.merchant ? (isHi ? ` (${args.merchant})` : ` for ${args.merchant}`) : '';
+      const threshLabel =
+        threshold !== null && Number.isFinite(threshold)
+          ? isHi
+            ? ` (${formatINR(threshold)} से ऊपर)`
+            : ` above ${formatINR(threshold)}`
+          : '';
+
+      return {
+        anomalies,
+        count: anomalies.length,
+        txChips,
+        summary: anomalies.length
+          ? isHi
+            ? `${anomalies.length} असामान्य प्रविष्टि(याँ) मिलीं${threshLabel}${scopeLabel}।`
+            : `Flagged ${anomalies.length} outlier(s)${threshLabel}${scopeLabel}.`
+          : isHi
+            ? `0 असामान्य प्रविष्टियाँ${threshLabel}${scopeLabel}।`
+            : `0 outliers${threshLabel}${scopeLabel} (>2.5x mean${threshLabel ? ' or threshold' : ''}).`,
+      };
+    },
+  },
+
+  prepare_entry: {
+    name: 'prepare_entry',
+    description:
+      'Parse English/Hindi/Hinglish text into a read-only transaction draft without writing to IndexedDB.',
+    mutatesState: false,
+    async run(args = {}, ctx = {}) {
+      const parsed = parseNaturalTransaction(args.text || '', ctx.merchants || []);
+      const isHi = ctx.lang === 'hi';
+      const pendingApproval =
+        parsed.ok && parsed.borrowerName && parsed.amount
+          ? {
+              tool: 'prepare_entry',
+              type: 'CREATE_ENTRY',
+              borrowerName: parsed.borrowerName,
+              amount: parsed.amount,
+              rail: parsed.rail,
+              txType: parsed.type,
+              reference: parsed.reference,
+              reason: `${parsed.borrowerName} · ${formatINR(parsed.amount)} · ${parsed.rail} (${parsed.type})`,
+              requiresUserApproval: true,
+            }
+          : null;
+
+      return {
+        parsed,
+        pendingApproval,
+        summary: parsed.ok
+          ? isHi
+            ? `ड्राफ्ट तैयार: ${parsed.borrowerName || 'अज्ञात'} · ${formatINR(parsed.amount)} · ${parsed.rail} (${parsed.type})।`
+            : `Draft ready: ${parsed.borrowerName || 'Unspecified'} · ${formatINR(parsed.amount)} · ${parsed.rail} (${parsed.type}).`
+          : isHi
+            ? 'पूर्ण लेनदेन ड्राफ्ट नहीं बन सका।'
+            : 'Could not extract a complete transaction draft.',
+      };
+    },
+  },
+
+  get_sync_status: {
+    name: 'get_sync_status',
+    description: 'Inspect sync_queue, connectivity mode, and pending/conflict counts.',
+    mutatesState: false,
+    async run(_args = {}, ctx = {}) {
+      const queue = Array.isArray(ctx.queue) ? ctx.queue : [];
+      const txns = Array.isArray(ctx.txns) ? ctx.txns : [];
+      const isOnline = Boolean(ctx.isOnline);
+      const isHi = ctx.lang === 'hi';
+      const pendingItems = queue.filter((q) => q.status === 'PENDING_SYNC');
+      const conflictItems = queue.filter((q) => q.status === 'CONFLICT');
+      const syncedCount = txns.filter((t) => t.syncStatus === 'VERIFIED').length;
+
+      const txChips = [...conflictItems, ...pendingItems].slice(0, 6).map((q) => ({
+        txnId: q.txnId,
+        borrowerName: q.borrowerName,
+      }));
+
+      return {
+        isOnline,
+        queueLength: queue.length,
+        pendingCount: pendingItems.length,
+        conflictCount: conflictItems.length,
+        syncedCount,
+        pendingItems,
+        conflictItems,
+        txChips,
+        summary: isHi
+          ? `${isOnline ? 'ऑनलाइन' : 'ऑफ़लाइन'} · ${pendingItems.length} लंबित, ${conflictItems.length} टकराव`
+          : `${pendingItems.length} pending, ${conflictItems.length} conflicts (${isOnline ? 'ONLINE' : 'OFFLINE'})`,
+      };
+    },
+  },
+
+  propose_resolve_conflict: {
+    name: 'propose_resolve_conflict',
+    description:
+      'Return a pending approval proposal to resolve a specific conflict TX; never mutates IndexedDB automatically.',
+    mutatesState: true,
+    async run(args = {}, ctx = {}) {
+      const queue = Array.isArray(ctx.queue) ? ctx.queue : [];
+      const isHi = ctx.lang === 'hi';
+      const conflictItems = queue.filter((q) => q.status === 'CONFLICT');
+      const requestedTxnId = String(args.txnId || '').trim().toUpperCase();
+      const target =
+        (requestedTxnId && conflictItems.find((q) => String(q.txnId).toUpperCase() === requestedTxnId)) ||
+        conflictItems[0] ||
+        null;
+
+      if (!target) {
+        return {
+          pendingApproval: null,
+          summary: isHi ? 'कतार में कोई सक्रिय टकराव नहीं मिला।' : 'No active conflict found in sync_queue.',
+        };
+      }
+
+      const strategy =
+        String(args.strategy || '').toUpperCase() === 'KEEP_LOCAL' ? 'KEEP_LOCAL' : 'VOID_DUPLICATE';
+
+      const pendingApproval = {
+        tool: 'propose_resolve_conflict',
+        type: 'RESOLVE_CONFLICT',
+        queueId: target.id,
+        txnId: target.txnId,
+        borrowerName: target.borrowerName,
+        amount: target.amount,
+        strategy,
+        reason: target.conflictReason || 'Duplicate UTR / reference collision',
+        requiresUserApproval: true,
+      };
+
+      return {
+        pendingApproval,
+        txChips: [{ txnId: target.txnId, borrowerName: target.borrowerName }],
+        summary: isHi
+          ? `स्वीकृति आवश्यक: ${target.txnId} (${target.borrowerName}) पर ${strategy === 'KEEP_LOCAL' ? 'स्थानीय रखें' : 'डुप्लिकेट रद्द'}।`
+          : `Approval required: ${strategy === 'KEEP_LOCAL' ? 'Keep Local' : 'Void Duplicate'} on ${target.txnId} (${target.borrowerName}).`,
+      };
+    },
+  },
+});
+
+/**
+ * Deterministic offline multi-step planner (1–3 tool calls, capped by MAX_AGENT_STEPS).
+ * @param {string} goalText
+ * @param {Object} ctx
+ */
+export function buildOfflinePlan(goalText, ctx = {}) {
+  const goal = String(goalText || '').trim();
+  const lower = goal.toLowerCase();
+  const merchants = Array.isArray(ctx.merchants) ? ctx.merchants : [];
+
+  if (goal === 'HEALTH_CHECK' || /health check|स्वास्थ्य जाँच/i.test(lower)) {
+    return [
+      { tool: 'get_sync_status', args: {} },
+      { tool: 'verify_chain', args: {} },
+      { tool: 'find_anomalies', args: {} },
+    ];
+  }
+
+  if (goal === 'BIG_PENDING' || /big pending|बड़े बकाया/i.test(lower)) {
+    return [
+      { tool: 'get_sync_status', args: {} },
+      { tool: 'query_ledger', args: { status: 'PENDING', minAmount: 1000 } },
+      { tool: 'find_anomalies', args: { minAmount: 1000 } },
+    ];
+  }
+
+  const mentionsAnomalies =
+    /anomal|outlier|unusual|spike|above|over|threshold|2\.5x|असामान्य|विसंगति/i.test(lower);
+  const mentionsChain = /chain|hash|tamper|integrity|verify|चेन|हैश|अखंडता|जाँच/i.test(lower);
+  const mentionsSyncOrConflict =
+    /conflict|pending|sync|queue|टकराव|बकाया|लंबित|कतार|सिंक/i.test(lower);
+  const mentionsResolve = /resolve|void|keep local|fix conflict|सुलझा|रद्द/i.test(lower);
+
+  const threshold = extractThresholdFromText(goal);
+  const merchant = extractMerchantFromText(goal, merchants);
+  const statusFilter = /conflict|टकराव/i.test(lower)
+    ? 'CONFLICT'
+    : /pending|बकाया|लंबित/i.test(lower)
+      ? 'PENDING'
+      : /synced|verified|सिंक/i.test(lower)
+        ? 'SYNCED'
+        : '';
+
+  const looksLikeTxDraft =
+    /\d{2,}/.test(goal) &&
+    !mentionsAnomalies &&
+    !mentionsChain &&
+    !mentionsSyncOrConflict &&
+    !mentionsResolve &&
+    threshold === null;
+
+  if (looksLikeTxDraft) {
+    return [{ tool: 'prepare_entry', args: { text: goal } }];
+  }
+
+  const plan = [];
+
+  if (mentionsSyncOrConflict || mentionsResolve) {
+    plan.push({ tool: 'get_sync_status', args: {} });
+  }
+
+  if (mentionsAnomalies || threshold !== null) {
+    const anomalyArgs = {};
+    if (merchant) anomalyArgs.merchant = merchant;
+    if (threshold !== null) anomalyArgs.minAmount = threshold;
+    plan.push({ tool: 'find_anomalies', args: anomalyArgs });
+  }
+
+  if (mentionsChain) {
+    plan.push({ tool: 'verify_chain', args: {} });
+  }
+
+  if (statusFilter || (merchant && !mentionsChain && !mentionsResolve)) {
+    const queryArgs = {};
+    if (statusFilter) queryArgs.status = statusFilter;
+    if (merchant) queryArgs.merchant = merchant;
+    if (threshold !== null) queryArgs.minAmount = threshold;
+    plan.push({ tool: 'query_ledger', args: queryArgs });
+  }
+
+  if (mentionsResolve) {
+    const txMatch = goal.match(/\b(TX-\d+)\b/i);
+    const strategy = /keep/i.test(lower) ? 'KEEP_LOCAL' : 'VOID_DUPLICATE';
+    plan.push({
+      tool: 'propose_resolve_conflict',
+      args: { txnId: txMatch ? txMatch[1].toUpperCase() : '', strategy },
+    });
+  }
+
+  if (!plan.length) {
+    plan.push({ tool: 'get_sync_status', args: {} });
+    plan.push({ tool: 'verify_chain', args: {} });
+    plan.push({ tool: 'find_anomalies', args: {} });
+  }
+
+  return plan.slice(0, MAX_AGENT_STEPS);
+}
+
+async function fetchOnlineToolPlan(goalText, ctx, config) {
+  const toolCatalog = Object.values(AGENT_TOOLS).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    mutatesState: tool.mutatesState,
+  }));
+
+  const ledgerSchema = {
+    txnCount: (ctx.txns || []).length,
+    merchantNames: (ctx.merchants || []).map((m) => m.name).slice(0, 25),
+    queueLength: (ctx.queue || []).length,
+    isOnline: Boolean(ctx.isOnline),
+    fields: ['id', 'seq', 'borrowerName', 'type', 'amount', 'rail', 'reference', 'syncStatus'],
+  };
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+  try {
+    const isChatCompletions = /\/(chat\/completions|responses)\b/i.test(config.endpoint);
+    const promptPayload = {
+      goal: goalText,
+      ledgerSchema,
+      tools: toolCatalog,
+      instruction: 'Return strict JSON: {"plan":[{"tool":"<name>","args":{...}}]} with at most 4 steps.',
+    };
+
+    const body = isChatCompletions
+      ? {
+          model: 'gpt-4o-mini',
+          response_format: { type: 'json_object' },
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a tool-calling planner for GramLedger. Reply strictly with valid JSON {"plan":[{"tool":string,"args":object}]} choosing only from the provided tools.',
+            },
+            { role: 'user', content: JSON.stringify(promptPayload) },
+          ],
+        }
+      : promptPayload;
+
+    const res = await fetch(config.endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    let parsedPlanObj = data;
+    const rawContent = data?.choices?.[0]?.message?.content || data?.output_text;
+    if (typeof rawContent === 'string') {
+      parsedPlanObj = JSON.parse(rawContent);
+    }
+
+    const planList = Array.isArray(parsedPlanObj?.plan) ? parsedPlanObj.plan : null;
+    if (!planList || !planList.length) {
+      throw new Error('Empty or invalid tool plan');
+    }
+
+    const validated = planList
+      .filter((step) => step && typeof step.tool === 'string' && Object.hasOwn(AGENT_TOOLS, step.tool))
+      .slice(0, MAX_AGENT_STEPS)
+      .map((step) => ({
+        tool: step.tool,
+        args: step.args && typeof step.args === 'object' ? step.args : {},
+      }));
+
+    if (!validated.length) {
+      throw new Error('No valid tools in plan');
+    }
+
+    return {
+      plan: validated,
+      onlineAnswer: typeof parsedPlanObj?.answer === 'string' ? parsedPlanObj.answer.trim() : '',
+    };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Execute a multi-step Tool-Calling Agent goal (bounded to MAX_AGENT_STEPS = 4).
+ *
+ * @param {string} goalText
+ * @param {Object} ctx
+ * @returns {Promise<{
+ *   mode: 'OFFLINE'|'ONLINE',
+ *   fallbackReason: string|null,
+ *   fallbackNotice: string|null,
+ *   steps: Array<{ tool: string, args: Record<string, any>, summary: string, durationMs: number }>,
+ *   answer: string,
+ *   txChips: Array<{ txnId: string, borrowerName: string }>,
+ *   pendingApproval: Record<string, any>|null,
+ *   parsedDraft: Record<string, any>|null
+ * }>}
+ */
+export async function runAgentGoal(goalText, ctx = {}) {
+  const goal = String(goalText || '').trim();
+  const lang = ctx.lang === 'hi' ? 'hi' : 'en';
+  const config = readCopilotConfig();
+  const canUseOnline = Boolean(ctx.isOnline) && hasOnlineAgentConfig(config);
+
+  let mode = 'OFFLINE';
+  let fallbackReason = null;
+  let fallbackNotice = null;
+  let onlineAnswer = '';
+  let plan = null;
+
+  if (canUseOnline && goal) {
+    try {
+      const remote = await fetchOnlineToolPlan(goal, ctx, config);
+      plan = remote.plan;
+      onlineAnswer = remote.onlineAnswer;
+      mode = 'ONLINE';
+    } catch (error) {
+      const isTimeout = error instanceof Error && error.name === 'AbortError';
+      fallbackReason = isTimeout
+        ? 'timeout'
+        : error instanceof Error && /^HTTP \d+/.test(error.message)
+          ? error.message
+          : 'error';
+      const detailHi = isTimeout ? 'टाइमआउट' : fallbackReason === 'error' ? 'त्रुटि' : fallbackReason;
+      fallbackNotice =
+        lang === 'hi'
+          ? `ऑफ़लाइन एजेंट पर स्विच · ${detailHi}`
+          : `Switched to Offline Agent · ${fallbackReason}`;
+      plan = buildOfflinePlan(goal, ctx);
+    }
+  } else {
+    plan = buildOfflinePlan(goal, ctx);
+  }
+
+  const steps = [];
+  const chipMap = new Map();
+  let pendingApproval = null;
+  let parsedDraft = null;
+
+  for (const call of plan.slice(0, MAX_AGENT_STEPS)) {
+    const toolDef = AGENT_TOOLS[call.tool];
+    if (!toolDef) continue;
+
+    const t0 = globalThis.performance?.now ? performance.now() : Date.now();
+    const output = await toolDef.run(call.args || {}, ctx);
+    const t1 = globalThis.performance?.now ? performance.now() : Date.now();
+    const durationMs = Number(Math.max(0, t1 - t0).toFixed(2));
+
+    steps.push({
+      tool: toolDef.name,
+      args: call.args || {},
+      summary: output.summary || 'Completed',
+      durationMs,
+    });
+
+    for (const chip of output.txChips || []) {
+      if (chip?.txnId && !chipMap.has(chip.txnId)) {
+        chipMap.set(chip.txnId, chip);
+      }
+    }
+
+    if (output.pendingApproval) {
+      pendingApproval = output.pendingApproval;
+    }
+    if (output.parsed && output.parsed.ok) {
+      parsedDraft = output.parsed;
+    }
+  }
+
+  const answer =
+    onlineAnswer ||
+    steps.map((s) => s.summary).join(' ') ||
+    (lang === 'hi' ? 'कोई चरण निष्पादित नहीं हुआ।' : 'No steps executed.');
+
+  return {
+    mode,
+    fallbackReason,
+    fallbackNotice,
+    steps,
+    answer,
+    txChips: [...chipMap.values()].slice(0, 6),
+    pendingApproval,
+    parsedDraft,
+  };
 }
 
 /**

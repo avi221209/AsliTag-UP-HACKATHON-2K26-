@@ -11,6 +11,7 @@ import {
   answerOfflineQuery,
   hasOnlineAgentConfig,
   readCopilotConfig,
+  runAgentGoal,
   runCopilotQuery,
   writeCopilotConfig,
 } from './agent.js';
@@ -74,11 +75,19 @@ const I18N = {
     'copilot.chipAudit': 'Audit Chain',
     'copilot.chipPending': 'Pending Summary',
     'copilot.chipAnomalies': 'Check Anomalies',
+    'copilot.chipHealth': 'Health Check',
+    'copilot.chipBigPending': 'Find Big Pending',
     'copilot.promptLabel': 'Transaction note or ledger question',
     'copilot.promptPlaceholder': 'e.g. Asha Devi 1500 upi UTR998811',
     'copilot.run': 'Run',
     'copilot.fillForm': 'Fill Entry Form',
     'copilot.txChipsLabel': 'Inspect Referenced Blocks',
+    'copilot.toolTrace': 'Execution Trace',
+    'copilot.agentResult': 'Agent Goal Result',
+    'copilot.approvalTitle': 'Approval Required',
+    'copilot.approveExecute': 'Approve & Execute',
+    'copilot.dismiss': 'Dismiss',
+    'copilot.approvalNotice': 'Requires explicit approval before changing ledger state.',
     'copilot.readyTitle': 'Offline Agent Ready',
     'copilot.readySummary': 'Parse English/Hinglish transactions or ask about balances, pending queue, chain integrity, and >2.5x anomalies.',
     'copilot.listening': 'Listening…',
@@ -224,11 +233,19 @@ const I18N = {
     'copilot.chipAudit': 'चेन ऑडिट',
     'copilot.chipPending': 'बकाया सारांश',
     'copilot.chipAnomalies': 'असंगति जाँच',
+    'copilot.chipHealth': 'स्वास्थ्य जाँच',
+    'copilot.chipBigPending': 'बड़े बकाया खोजें',
     'copilot.promptLabel': 'लेनदेन नोट या बहीखाता प्रश्न लिखें',
     'copilot.promptPlaceholder': 'जैसे Asha Devi 1500 upi UTR998811',
     'copilot.run': 'चलाएँ',
     'copilot.fillForm': 'फॉर्म भरें',
     'copilot.txChipsLabel': 'संबंधित ब्लॉक खोलें',
+    'copilot.toolTrace': 'निष्पादन ट्रेस',
+    'copilot.agentResult': 'एजेंट परिणाम',
+    'copilot.approvalTitle': 'स्वीकृति आवश्यक',
+    'copilot.approveExecute': 'स्वीकृत कर चलाएँ',
+    'copilot.dismiss': 'ख़ारिज',
+    'copilot.approvalNotice': 'बहीखाता बदलने से पहले स्पष्ट स्वीकृति आवश्यक है।',
     'copilot.readyTitle': 'ऑफ़लाइन एजेंट तैयार',
     'copilot.readySummary': 'अंग्रेजी/हिंग्लिश लेनदेन पार्स करें या बकाया, लंबित कतार, चेन अखंडता व >2.5x असामान्य प्रविष्टि पूछें।',
     'copilot.listening': 'सुन रहा है…',
@@ -390,6 +407,7 @@ const state = {
   copilotOpen: false,
   lastCopilotResult: null,
   lastCopilotAction: '',
+  lastCopilotGoal: '',
   lastBanner: null,
   pwaStatusKey: 'status.localOnly',
   pwaStatusTone: 'muted',
@@ -1273,6 +1291,18 @@ function renderCopilotStatus() {
   }
 }
 
+function formatStepCall(step) {
+  const args = step.args || {};
+  const parts = [];
+  if (args.status) parts.push(`status=${args.status}`);
+  if (args.merchant) parts.push(`merchant=${args.merchant}`);
+  if (args.minAmount !== undefined && args.minAmount !== null) {
+    parts.push(`min=₹${Number(args.minAmount).toLocaleString('en-IN')}`);
+  }
+  if (args.txnId) parts.push(`tx=${args.txnId}`);
+  return parts.length ? `${step.tool}(${parts.join(', ')})` : step.tool;
+}
+
 function renderCopilotResult(result) {
   if (!el.copilotOutput) return;
   state.lastCopilotResult = result;
@@ -1298,6 +1328,44 @@ function renderCopilotResult(result) {
     data.mode === 'ONLINE' ? 'emerald' : 'amber'
   );
   const sec = buildDrawerSection(data.title, badge);
+
+  if (Array.isArray(data.steps) && data.steps.length > 0) {
+    const details = document.createElement('details');
+    details.className = 'agent-trace-details';
+    details.open = true;
+
+    const summaryEl = document.createElement('summary');
+    summaryEl.className = 'agent-trace-details__summary';
+    const labelSpan = document.createElement('span');
+    labelSpan.textContent = t('copilot.toolTrace');
+    const countSpan = document.createElement('span');
+    countSpan.className = 'mono';
+    countSpan.textContent = `${data.steps.length}`;
+    summaryEl.append(labelSpan, countSpan);
+
+    const traceList = document.createElement('ol');
+    traceList.className = 'agent-trace';
+    data.steps.forEach((step, idx) => {
+      const li = document.createElement('li');
+      li.className = 'agent-trace__step';
+
+      const line = document.createElement('p');
+      line.className = 'agent-trace-line';
+
+      const head = document.createElement('span');
+      head.className = 'mono';
+      const ms = Math.max(1, Math.round(Number(step.durationMs || 0)));
+      head.textContent = `${idx + 1}. ${formatStepCall(step)} · ${ms}ms`;
+
+      const sep = document.createTextNode(` — ${step.summary}`);
+      line.append(head, sep);
+      li.appendChild(line);
+      traceList.appendChild(li);
+    });
+
+    details.append(summaryEl, traceList);
+    sec.body.appendChild(details);
+  }
 
   if (data.summary) {
     const p = document.createElement('p');
@@ -1331,13 +1399,94 @@ function renderCopilotResult(result) {
     sec.body.append(chipLabel, chipRow);
   }
 
+  if (data.pendingApproval) {
+    const approval = data.pendingApproval;
+    const card = document.createElement('div');
+    card.className = 'approval-card';
+
+    const head = document.createElement('div');
+    head.className = 'approval-card__head';
+    const headTitle = document.createElement('span');
+    headTitle.textContent = t('copilot.approvalTitle');
+    const headTool = document.createElement('span');
+    headTool.className = 'mono';
+    headTool.textContent = approval.tool || 'action';
+    head.append(headTitle, headTool);
+
+    const desc = document.createElement('p');
+    desc.className = 'approval-card__desc';
+    desc.textContent = `${t('copilot.approvalNotice')} (${approval.reason})`;
+
+    const actions = document.createElement('div');
+    actions.className = 'queue-item__actions';
+
+    const approveBtn = document.createElement('button');
+    approveBtn.type = 'button';
+    approveBtn.id = 'copilot-approve-btn';
+    approveBtn.className = 'btn btn--sm btn--emerald';
+    approveBtn.textContent = t('copilot.approveExecute');
+    approveBtn.addEventListener('click', () => {
+      void runSafely('Execute approved action', async () => {
+        if (approval.type === 'RESOLVE_CONFLICT') {
+          await handleResolveConflict(approval.queueId, approval.strategy);
+          renderCopilotResult({ ...data, pendingApproval: null });
+          closeCopilotDrawer();
+          return;
+        }
+
+        if (approval.type === 'CREATE_ENTRY') {
+          const online = isEffectivelyOnline();
+          const { txn } = await recordTransaction({
+            borrowerName: approval.borrowerName,
+            type: approval.txType,
+            amount: approval.amount,
+            rail: approval.rail,
+            reference: approval.reference,
+          });
+          if (online) {
+            const syncResult = await flushSyncQueue();
+            await refreshAllState();
+            if (syncResult.conflicts > 0) {
+              showBannerKey('banner.txConflict', { id: txn.id }, txn.shortHash, 'amber');
+            } else {
+              showBannerKey(
+                'banner.txSynced',
+                { id: txn.id, type: approval.txType, amount: formatINR(txn.amount) },
+                txn.shortHash,
+                'emerald'
+              );
+            }
+          } else {
+            await refreshAllState();
+            showBannerKey('banner.txPending', { id: txn.id }, txn.shortHash, 'amber');
+          }
+          renderCopilotResult({ ...data, pendingApproval: null });
+          closeCopilotDrawer();
+        }
+      });
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.id = 'copilot-dismiss-btn';
+    dismissBtn.className = 'btn btn--sm';
+    dismissBtn.textContent = t('copilot.dismiss');
+    dismissBtn.addEventListener('click', () => {
+      renderCopilotResult({ ...data, pendingApproval: null });
+    });
+
+    actions.append(approveBtn, dismissBtn);
+    card.append(head, desc, actions);
+    sec.body.appendChild(card);
+  }
+
   if (data.kind === 'PARSED_TX' && data.parsed) {
     const actions = document.createElement('div');
     actions.className = 'queue-item__actions';
     const fillBtn = document.createElement('button');
     fillBtn.type = 'button';
     fillBtn.id = 'copilot-fill-btn';
-    fillBtn.className = 'btn btn--sm btn--emerald';
+    fillBtn.className = 'btn btn--sm';
     fillBtn.textContent = t('copilot.fillForm');
     fillBtn.addEventListener('click', () => {
       applyParsedToEntryForm(data.parsed);
@@ -1420,17 +1569,38 @@ function toggleCopilotDrawer() {
 
 async function executeCopilotQuery(query, forcedAction = '') {
   state.lastCopilotAction = forcedAction;
+  state.lastCopilotGoal = !forcedAction ? String(query || '').trim() : '';
+  const ctx = {
+    txns: state.txns,
+    merchants: state.merchants,
+    queue: state.queue,
+    chainStatus: state.chainStatus,
+    lang: state.lang,
+    isOnline: isEffectivelyOnline(),
+  };
+
+  if (!forcedAction && state.lastCopilotGoal) {
+    const goalResult = await runAgentGoal(state.lastCopilotGoal, ctx);
+    renderCopilotResult({
+      mode: goalResult.mode,
+      kind: goalResult.parsedDraft ? 'PARSED_TX' : 'INFO',
+      title: t('copilot.agentResult'),
+      summary: goalResult.answer,
+      rows: [],
+      steps: goalResult.steps,
+      txChips: goalResult.txChips,
+      pendingApproval: goalResult.pendingApproval,
+      parsed: goalResult.parsedDraft,
+      fallbackNotice: goalResult.fallbackNotice,
+    });
+    return;
+  }
+
   const result = await runCopilotQuery({
     query,
     forcedAction,
-    snapshot: {
-      txns: state.txns,
-      merchants: state.merchants,
-      queue: state.queue,
-      chainStatus: state.chainStatus,
-      lang: state.lang,
-    },
-    isOnline: isEffectivelyOnline(),
+    snapshot: ctx,
+    isOnline: ctx.isOnline,
   });
   renderCopilotResult(result);
 }
@@ -1786,21 +1956,25 @@ function bindEvents() {
       }
       if (state.copilotOpen) {
         renderCopilotStatus();
-        renderCopilotResult(
-          state.lastCopilotResult
-            ? answerOfflineQuery(
-                el.copilotInput?.value || '',
-                {
-                  txns: state.txns,
-                  merchants: state.merchants,
-                  queue: state.queue,
-                  chainStatus: state.chainStatus,
-                  lang: state.lang,
-                },
-                state.lastCopilotAction
-              )
-            : null
-        );
+        if (state.lastCopilotGoal) {
+          void runSafely('Refresh copilot', () => executeCopilotQuery(state.lastCopilotGoal));
+        } else {
+          renderCopilotResult(
+            state.lastCopilotResult
+              ? answerOfflineQuery(
+                  el.copilotInput?.value || '',
+                  {
+                    txns: state.txns,
+                    merchants: state.merchants,
+                    queue: state.queue,
+                    chainStatus: state.chainStatus,
+                    lang: state.lang,
+                  },
+                  state.lastCopilotAction
+                )
+              : null
+          );
+        }
       }
     });
   });
@@ -1848,6 +2022,11 @@ function bindEvents() {
 
   el.copilotChips.forEach((chip) => {
     chip.addEventListener('click', () => {
+      const goal = chip.dataset.goal || '';
+      if (goal) {
+        void runSafely('Copilot goal', () => executeCopilotQuery(goal));
+        return;
+      }
       const action = chip.dataset.action || '';
       const query = el.copilotInput?.value || '';
       void runSafely('Copilot action', () => executeCopilotQuery(query, action));

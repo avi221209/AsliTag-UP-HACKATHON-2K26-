@@ -12,12 +12,26 @@
    - Deterministic Web Crypto API chaining (`SHA-256(previousHash | canonicalPayload | timestamp)`) anchored to a 64-zero genesis hash.
    - Serialized queue execution (`withEngineLock`), full-chain verification (`verifyHashChain`), 1-click tamper simulation & restore, duplicate-UTR conflict detection (`Keep Local` / `Void Duplicate` preserving historical hashes), and schema + chain-verified JSON export/import.
 3. **Cache-First Offline PWA ([sw.js](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/sw.js), [manifest.webmanifest](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/manifest.webmanifest))**
-   - Cache-first Service Worker (`gramledger-cache-v5`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
+   - Cache-first Service Worker (`gramledger-cache-v6`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
 4. **Hybrid Offline + Online Ledger Copilot ([agent.js](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/agent.js))**
    - **Offline Agent (default):** English & Hindi/Hinglish natural-language transaction parser (`"Asha Devi 1500 upi UTR998811"` -> 1-click `Fill Entry Form`), live IndexedDB Q&A with clickable TX chips opening the Inspector Drawer, and `>2.5x` merchant-mean anomaly checks.
    - **Online Agent (optional):** Stores endpoint URL and API key strictly in `sessionStorage`, falling back automatically to the Offline Agent on timeout or error.
 5. **Sunlit Utilitarian UI & `EN | हिं` i18n ([index.html](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/index.html), [styles.css](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/styles.css), [app.js](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/app.js))**
    - Tabular monospace Indian currency (`₹1,25,000.00`), slide-over SHA-256 Inspector Drawer, printable physical passbook (`@media print`), and persistent `EN | हिं` toggle.
+
+## Agentic Tool Loop
+
+`runAgentGoal()` in `agent.js` executes a bounded multi-step tool loop (up to 4 steps) using the local offline planner by default or an optional `sessionStorage`-configured online planner (with automatic offline fallback). Execution steps render in a collapsible trace panel inside the Copilot drawer alongside clickable transaction chips.
+
+**Registered `AGENT_TOOLS`:**
+1. `query_ledger` (read-only) — Filters `ledger_txns` by status (`SYNCED`/`PENDING`/`CONFLICT`), merchant, payment rail (`CASH`/`UPI`), or amount bounds.
+2. `verify_chain` (read-only) — Runs `verifyHashChain()` across `ledger_txns` and reports `VALID` or `BROKEN AT <TX-ID>`.
+3. `find_anomalies` (read-only) — Flags non-voided transactions exceeding `2.5x` a merchant's mean or a user-specified amount threshold.
+4. `prepare_entry` (read-only) — Parses English, Hindi, or Hinglish text into a transaction draft (`pendingApproval`) without writing to IndexedDB.
+5. `get_sync_status` (read-only) — Inspects `sync_queue`, current online/offline mode, and pending/conflict counts.
+6. `propose_resolve_conflict` (`mutatesState: true`) — Builds a conflict resolution proposal (`VOID_DUPLICATE` or `KEEP_LOCAL`) as a `pendingApproval` payload.
+
+**Human-in-the-Loop Approval Rule:** Any state-changing draft (`CREATE_ENTRY` from `prepare_entry` or `RESOLVE_CONFLICT` from `propose_resolve_conflict`) never auto-writes to IndexedDB inside the agent loop. It surfaces an explicit approval card in the Copilot drawer requiring the operator to click **Approve & Execute** (or **Dismiss**).
 
 ## Keyboard Shortcuts
 

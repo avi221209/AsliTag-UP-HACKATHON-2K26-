@@ -937,6 +937,107 @@ html[lang="hi"] .status-badge {
   border-color: var(--ink-primary);
 }
 
+.agent-trace {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-canvas);
+}
+
+.agent-trace__step {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+}
+
+.agent-trace__step:last-child {
+  border-bottom: none;
+}
+
+.agent-trace__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--ink-primary);
+}
+
+.agent-trace-details {
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+}
+
+.agent-trace-details__summary {
+  padding: 6px 10px;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.agent-trace-details__summary::-webkit-details-marker {
+  display: none;
+}
+
+.agent-trace-details[open] .agent-trace-details__summary {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.agent-trace-details .agent-trace {
+  border: none;
+  border-radius: 0;
+}
+
+.agent-trace-line {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
+.approval-card {
+  padding: var(--space-3);
+  border: 1px solid var(--accent-amber-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-amber-bg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.approval-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-amber);
+}
+
+.approval-card__desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
 /* ==========================================================================
    9. Slide-Over Inspector Drawer (120ms ease-out)
    ========================================================================== */
