@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GramLedger — Design System Tokens & Operational Workspace
+   Aslitag — Design System Tokens & Operational Workspace
    Strict sunlit utilitarian banking passbook aesthetic.
    ========================================================================== */
 
@@ -1086,6 +1086,61 @@ html[lang="hi"] .status-badge {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+/* Ledger Copilot Drawer Controls */
+.copilot-settings__summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.copilot-settings__summary::-webkit-details-marker {
+  display: none;
+}
+
+.copilot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.copilot-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.copilot-input-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.copilot-input-row .field__control {
+  flex: 1;
+  min-width: 0;
+}
+
+.copilot-mic-btn[aria-pressed="true"] {
+  background-color: var(--accent-amber-bg);
+  border-color: var(--accent-amber-border);
+  color: var(--accent-amber);
+}
+
+.copilot-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.copilot-summary {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================

@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#18181B">
-  <meta name="description" content="GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger">
-  <title>GramLedger — Micro-Credit &amp; UPI Sync Ledger</title>
+  <meta name="description" content="Aslitag — Offline-First Rural Micro-Credit & UPI Sync Ledger">
+  <title>Aslitag — Micro-Credit &amp; UPI Sync Ledger</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%2318181B'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='6' x2='11' y2='6' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='9.5' x2='9' y2='9.5' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
@@ -24,7 +24,7 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">GramLedger</h1>
+          <h1 class="brand-title">Aslitag</h1>
           <span class="brand-meta mono">UP-BLK-04 · KENDRA-01</span>
         </div>
       </div>
@@ -43,6 +43,11 @@
         <button id="toggle-offline-btn" type="button" class="btn btn--sm" aria-pressed="false" title="Toggle Offline Mode (Shortcut: O)">
           <span id="toggle-offline-label">Offline Mode</span>
           <kbd class="kbd-hint">O</kbd>
+        </button>
+
+        <button id="copilot-toggle-btn" type="button" class="btn btn--sm" aria-expanded="false" aria-controls="copilot-drawer" title="Toggle Ledger Copilot (Shortcut: A)">
+          <span data-i18n="btn.copilot">Copilot</span>
+          <kbd class="kbd-hint">A</kbd>
         </button>
 
         <button id="sync-now-btn" type="button" class="btn btn--primary btn--sm" title="Trigger Sync (Shortcut: S)">
@@ -325,6 +330,101 @@
       </div>
       <button id="drawer-copy-json-btn" type="button" class="btn btn--sm" data-i18n="btn.copyJson">Copy JSON</button>
     </footer>
+  </aside>
+
+  <!-- Slide-Over Ledger Copilot Drawer -->
+  <aside
+    id="copilot-drawer"
+    class="drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="copilot-drawer-title"
+    aria-hidden="true"
+  >
+    <header class="drawer__header">
+      <div class="drawer__title-group">
+        <h2 id="copilot-drawer-title" class="drawer__title" data-i18n="copilot.title">Ledger Copilot</h2>
+        <span id="copilot-mode-badge" class="status-badge status-badge--amber">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="copilot-mode-label">OFFLINE AGENT</span>
+        </span>
+      </div>
+      <button id="copilot-close-btn" type="button" class="btn btn--sm" aria-label="Close Copilot">
+        <span data-i18n="btn.close">Close</span>
+        <kbd class="kbd-hint">Esc</kbd>
+      </button>
+    </header>
+
+    <div class="drawer__body">
+      <details class="drawer__section copilot-settings">
+        <summary class="drawer__section-head copilot-settings__summary">
+          <span data-i18n="copilot.settingsTitle">Online Endpoint (Optional · Session Only)</span>
+          <span class="cell-meta mono" id="copilot-config-state">UNSET</span>
+        </summary>
+        <form id="copilot-config-form" class="drawer__section-body" autocomplete="off">
+          <div class="field">
+            <label class="field__label" for="copilot-api-url" data-i18n="copilot.apiUrl">Endpoint URL</label>
+            <input
+              id="copilot-api-url"
+              type="url"
+              class="field__control mono"
+              placeholder="https://api.example.com/v1/chat/completions"
+            >
+          </div>
+          <div class="field">
+            <label class="field__label" for="copilot-api-key" data-i18n="copilot.apiKey">API Key (sessionStorage only)</label>
+            <input
+              id="copilot-api-key"
+              type="password"
+              class="field__control mono"
+              placeholder="sk-..."
+              autocomplete="off"
+            >
+          </div>
+          <div class="queue-item__actions">
+            <button id="copilot-save-config-btn" type="submit" class="btn btn--sm btn--primary" data-i18n="copilot.saveConfig">Save Session Key</button>
+            <button id="copilot-clear-config-btn" type="button" class="btn btn--sm" data-i18n="copilot.clearConfig">Clear</button>
+          </div>
+        </form>
+      </details>
+
+      <div class="copilot-chips" role="group" aria-label="Quick Copilot actions">
+        <button type="button" class="btn btn--sm copilot-chip" data-action="PARSE" data-i18n="copilot.chipParse">Parse Entry</button>
+        <button type="button" class="btn btn--sm copilot-chip" data-action="AUDIT" data-i18n="copilot.chipAudit">Audit Chain</button>
+        <button type="button" class="btn btn--sm copilot-chip" data-action="PENDING" data-i18n="copilot.chipPending">Pending Summary</button>
+        <button type="button" class="btn btn--sm copilot-chip" data-action="ANOMALIES" data-i18n="copilot.chipAnomalies">Check Anomalies</button>
+      </div>
+
+      <form id="copilot-form" class="copilot-form" autocomplete="off">
+        <label for="copilot-input" class="field__label" data-i18n="copilot.promptLabel">Transaction note or ledger question</label>
+        <div class="copilot-input-row">
+          <input
+            id="copilot-input"
+            type="text"
+            class="field__control"
+            placeholder="e.g. Asha Devi 1500 upi UTR998811"
+            data-i18n-placeholder="copilot.promptPlaceholder"
+          >
+          <button
+            id="copilot-mic-btn"
+            type="button"
+            class="btn btn--sm copilot-mic-btn"
+            title="Voice input"
+            aria-label="Voice input"
+            hidden
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="6" y="2" width="4" height="7" rx="2" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M3.5 7.5A4.5 4.5 0 0 0 12.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="square"/>
+              <line x1="8" y1="12" x2="8" y2="14.5" stroke="currentColor" stroke-width="1.5"/>
+            </svg>
+          </button>
+          <button type="submit" class="btn btn--sm btn--primary" data-i18n="copilot.run">Run</button>
+        </div>
+      </form>
+
+      <div id="copilot-output" class="copilot-output" aria-live="polite"></div>
+    </div>
   </aside>
 
   <script type="module" src="./app.js"></script>

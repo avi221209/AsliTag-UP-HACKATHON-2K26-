@@ -1,5 +1,5 @@
 /**
- * GramLedger — Operational Ledger Application Controller
+ * Aslitag — Operational Ledger Application Controller
  *
  * Wires IndexedDB (`db.js`) and SHA-256 cryptographic sync (`sync.js`) to the
  * sunlit utilitarian passbook UI, including the slide-over hash/payload
@@ -7,6 +7,13 @@
  */
 
 import { listLedgerEntries, listMerchants, listSyncQueue, openLedgerDB } from './db.js';
+import {
+  answerOfflineQuery,
+  hasOnlineAgentConfig,
+  readCopilotConfig,
+  runCopilotQuery,
+  writeCopilotConfig,
+} from './agent.js';
 import {
   buildCanonicalPayload,
   computeEntryHash,
@@ -47,6 +54,29 @@ const I18N = {
     'btn.inspectDiff': 'Inspect Diff',
     'btn.simTamper': 'Simulate Tamper',
     'btn.restoreRecord': 'Restore Record',
+    'btn.copilot': 'Copilot',
+    'copilot.title': 'Ledger Copilot',
+    'copilot.offlineAgent': 'OFFLINE AGENT',
+    'copilot.onlineAgent': 'ONLINE AGENT',
+    'copilot.settingsTitle': 'Online Endpoint (Optional · Session Only)',
+    'copilot.apiUrl': 'Endpoint URL',
+    'copilot.apiKey': 'API Key (sessionStorage only)',
+    'copilot.saveConfig': 'Save Session Key',
+    'copilot.clearConfig': 'Clear',
+    'copilot.configSaved': 'SESSION KEY SET',
+    'copilot.configUnset': 'UNSET',
+    'copilot.chipParse': 'Parse Entry',
+    'copilot.chipAudit': 'Audit Chain',
+    'copilot.chipPending': 'Pending Summary',
+    'copilot.chipAnomalies': 'Check Anomalies',
+    'copilot.promptLabel': 'Transaction note or ledger question',
+    'copilot.promptPlaceholder': 'e.g. Asha Devi 1500 upi UTR998811',
+    'copilot.run': 'Run',
+    'copilot.fillForm': 'Fill Entry Form',
+    'copilot.readyTitle': 'Offline Agent Ready',
+    'copilot.readySummary': 'Parse English/Hinglish transactions or ask about balances, pending queue, chain integrity, and >2.5x anomalies.',
+    'copilot.listening': 'Listening…',
+    'copilot.filledBanner': 'Filled entry form from Copilot — review and click Issue Credit or Record Repayment.',
     'kpi.outstanding': 'Outstanding Credit',
     'kpi.repaid': 'Repaid',
     'kpi.pending': 'Pending Queue',
@@ -146,6 +176,29 @@ const I18N = {
     'btn.inspectDiff': 'अंतर देखें',
     'btn.simTamper': 'छेड़छाड़ जाँच',
     'btn.restoreRecord': 'रिकॉर्ड बहाल',
+    'btn.copilot': 'कोपायलट',
+    'copilot.title': 'लेजर कोपायलट',
+    'copilot.offlineAgent': 'ऑफ़लाइन एजेंट',
+    'copilot.onlineAgent': 'ऑनलाइन एजेंट',
+    'copilot.settingsTitle': 'ऑनलाइन एंडपॉइंट (वैकल्पिक · केवल सत्र)',
+    'copilot.apiUrl': 'एंडपॉइंट URL',
+    'copilot.apiKey': 'API कुंजी (केवल sessionStorage)',
+    'copilot.saveConfig': 'कुंजी सहेजें',
+    'copilot.clearConfig': 'हटाएँ',
+    'copilot.configSaved': 'कुंजी सक्रिय',
+    'copilot.configUnset': 'सेट नहीं',
+    'copilot.chipParse': 'प्रविष्टि पार्स',
+    'copilot.chipAudit': 'चेन ऑडिट',
+    'copilot.chipPending': 'बकाया सारांश',
+    'copilot.chipAnomalies': 'असंगति जाँच',
+    'copilot.promptLabel': 'लेनदेन नोट या बहीखाता प्रश्न लिखें',
+    'copilot.promptPlaceholder': 'जैसे Asha Devi 1500 upi UTR998811',
+    'copilot.run': 'चलाएँ',
+    'copilot.fillForm': 'फॉर्म भरें',
+    'copilot.readyTitle': 'ऑफ़लाइन एजेंट तैयार',
+    'copilot.readySummary': 'अंग्रेजी/हिंग्लिश लेनदेन पार्स करें या बकाया, लंबित कतार, चेन अखंडता व >2.5x असामान्य प्रविष्टि पूछें।',
+    'copilot.listening': 'सुन रहा है…',
+    'copilot.filledBanner': 'कोपायलट से फॉर्म भरा गया — जाँचकर उधार दें या भुगतान दर्ज चुनें।',
     'kpi.outstanding': 'बकाया उधार',
     'kpi.repaid': 'प्राप्त भुगतान',
     'kpi.pending': 'लंबित कतार',
@@ -273,6 +326,8 @@ const state = {
   filter: 'ALL',
   search: '',
   selectedTxnId: null,
+  copilotOpen: false,
+  lastCopilotResult: null,
   pwaStatusKey: 'status.localOnly',
   pwaStatusTone: 'muted',
   txns: [],
@@ -350,6 +405,22 @@ const el = {
   drawerPrevBtn: document.getElementById('drawer-prev-btn'),
   drawerNextBtn: document.getElementById('drawer-next-btn'),
   drawerCopyJsonBtn: document.getElementById('drawer-copy-json-btn'),
+
+  copilotToggleBtn: document.getElementById('copilot-toggle-btn'),
+  copilotDrawer: document.getElementById('copilot-drawer'),
+  copilotCloseBtn: document.getElementById('copilot-close-btn'),
+  copilotModeBadge: document.getElementById('copilot-mode-badge'),
+  copilotModeLabel: document.getElementById('copilot-mode-label'),
+  copilotConfigState: document.getElementById('copilot-config-state'),
+  copilotApiUrl: document.getElementById('copilot-api-url'),
+  copilotApiKey: document.getElementById('copilot-api-key'),
+  copilotSaveConfigBtn: document.getElementById('copilot-save-config-btn'),
+  copilotClearConfigBtn: document.getElementById('copilot-clear-config-btn'),
+  copilotChips: document.querySelectorAll('.copilot-chip'),
+  copilotForm: document.getElementById('copilot-form'),
+  copilotInput: document.getElementById('copilot-input'),
+  copilotMicBtn: document.getElementById('copilot-mic-btn'),
+  copilotOutput: document.getElementById('copilot-output'),
 };
 
 function isEffectivelyOnline() {
@@ -443,7 +514,7 @@ async function runSafely(contextLabel, task) {
     return await task();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    console.error(`[GramLedger] ${contextLabel}:`, error);
+    console.error(`[Aslitag] ${contextLabel}:`, error);
     showReceiptBanner(`${contextLabel}: ${detail}`, '', 'amber');
     return undefined;
   }
@@ -482,6 +553,7 @@ function renderNetworkStatus() {
 
   el.toggleOfflineBtn.setAttribute('aria-pressed', String(state.manualOffline));
   el.toggleOfflineLabel.textContent = state.manualOffline ? t('btn.goOnline') : t('btn.offlineMode');
+  renderCopilotStatus();
 }
 
 function renderTelemetry() {
@@ -1074,6 +1146,7 @@ async function openInspector(txnId) {
 
   el.drawerBackdrop.hidden = false;
   requestAnimationFrame(() => {
+    if (state.copilotOpen) closeCopilotDrawer();
     el.drawerBackdrop.classList.add('is-open');
     el.drawer.classList.add('is-open');
     el.drawer.setAttribute('aria-hidden', 'false');
@@ -1084,14 +1157,217 @@ async function openInspector(txnId) {
 function closeInspector() {
   if (!state.selectedTxnId) return;
   state.selectedTxnId = null;
-  el.drawerBackdrop.classList.remove('is-open');
   el.drawer.classList.remove('is-open');
   el.drawer.setAttribute('aria-hidden', 'true');
-  document.body.classList.remove('drawer-open');
   renderLedgerTable();
-  setTimeout(() => {
-    if (!state.selectedTxnId) el.drawerBackdrop.hidden = true;
-  }, 125);
+  if (!state.copilotOpen) {
+    el.drawerBackdrop.classList.remove('is-open');
+    document.body.classList.remove('drawer-open');
+    setTimeout(() => {
+      if (!state.selectedTxnId && !state.copilotOpen) el.drawerBackdrop.hidden = true;
+    }, 125);
+  }
+}
+
+function renderCopilotStatus() {
+  if (!el.copilotModeBadge || !el.copilotModeLabel) return;
+  const config = readCopilotConfig();
+  const configured = hasOnlineAgentConfig(config);
+  const onlineActive = isEffectivelyOnline() && configured;
+
+  el.copilotModeBadge.className = `status-badge ${onlineActive ? 'status-badge--emerald' : 'status-badge--amber'}`;
+  el.copilotModeLabel.textContent = onlineActive ? t('copilot.onlineAgent') : t('copilot.offlineAgent');
+  if (el.copilotConfigState) {
+    el.copilotConfigState.textContent = configured ? t('copilot.configSaved') : t('copilot.configUnset');
+  }
+}
+
+function renderCopilotResult(result) {
+  if (!el.copilotOutput) return;
+  state.lastCopilotResult = result;
+  el.copilotOutput.replaceChildren();
+
+  const data = result || {
+    mode: 'OFFLINE',
+    kind: 'INFO',
+    title: t('copilot.readyTitle'),
+    summary: t('copilot.readySummary'),
+    rows: [],
+  };
+
+  if (data.fallbackNotice) {
+    const notice = document.createElement('div');
+    notice.className = 'conflict-reason';
+    notice.textContent = data.fallbackNotice;
+    el.copilotOutput.appendChild(notice);
+  }
+
+  const badge = createStatusBadge(
+    data.mode === 'ONLINE' ? t('copilot.onlineAgent') : t('copilot.offlineAgent'),
+    data.mode === 'ONLINE' ? 'emerald' : 'amber'
+  );
+  const sec = buildDrawerSection(data.title, badge);
+
+  if (data.summary) {
+    const p = document.createElement('p');
+    p.className = 'copilot-summary';
+    p.textContent = data.summary;
+    sec.body.appendChild(p);
+  }
+
+  for (const row of data.rows || []) {
+    sec.body.appendChild(createKvRow(row.label, row.value, Boolean(row.mono)));
+  }
+
+  if (data.kind === 'PARSED_TX' && data.parsed) {
+    const actions = document.createElement('div');
+    actions.className = 'queue-item__actions';
+    const fillBtn = document.createElement('button');
+    fillBtn.type = 'button';
+    fillBtn.id = 'copilot-fill-btn';
+    fillBtn.className = 'btn btn--sm btn--emerald';
+    fillBtn.textContent = t('copilot.fillForm');
+    fillBtn.addEventListener('click', () => {
+      applyParsedToEntryForm(data.parsed);
+    });
+    actions.appendChild(fillBtn);
+    sec.body.appendChild(actions);
+  }
+
+  el.copilotOutput.appendChild(sec.section);
+}
+
+function applyParsedToEntryForm(parsed) {
+  if (!parsed) return;
+  if (parsed.borrowerName) el.borrowerInput.value = parsed.borrowerName;
+  if (parsed.amount) el.amountInput.value = String(parsed.amount);
+  el.railSelect.value = parsed.rail === 'UPI' ? 'UPI' : 'CASH';
+  el.refInput.value = parsed.reference || '';
+
+  closeCopilotDrawer();
+  showReceiptBanner(t('copilot.filledBanner'), '', 'emerald');
+  if (!parsed.borrowerName) {
+    el.borrowerInput.focus();
+  } else {
+    el.amountInput.focus();
+  }
+}
+
+function openCopilotDrawer() {
+  if (state.selectedTxnId) closeInspector();
+  state.copilotOpen = true;
+  el.copilotToggleBtn?.setAttribute('aria-expanded', 'true');
+
+  const cfg = readCopilotConfig();
+  if (el.copilotApiUrl && !el.copilotApiUrl.value) el.copilotApiUrl.value = cfg.endpoint;
+  if (el.copilotApiKey && !el.copilotApiKey.value && cfg.apiKey) el.copilotApiKey.value = cfg.apiKey;
+
+  renderCopilotStatus();
+  if (!state.lastCopilotResult) {
+    renderCopilotResult(null);
+  }
+
+  el.drawerBackdrop.hidden = false;
+  requestAnimationFrame(() => {
+    el.drawerBackdrop.classList.add('is-open');
+    el.copilotDrawer.classList.add('is-open');
+    el.copilotDrawer.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('drawer-open');
+    el.copilotInput?.focus();
+  });
+}
+
+function closeCopilotDrawer() {
+  if (!state.copilotOpen) return;
+  state.copilotOpen = false;
+  el.copilotToggleBtn?.setAttribute('aria-expanded', 'false');
+  el.copilotDrawer.classList.remove('is-open');
+  el.copilotDrawer.setAttribute('aria-hidden', 'true');
+  if (!state.selectedTxnId) {
+    el.drawerBackdrop.classList.remove('is-open');
+    document.body.classList.remove('drawer-open');
+    setTimeout(() => {
+      if (!state.selectedTxnId && !state.copilotOpen) el.drawerBackdrop.hidden = true;
+    }, 125);
+  }
+}
+
+function toggleCopilotDrawer() {
+  if (state.copilotOpen) {
+    closeCopilotDrawer();
+  } else {
+    openCopilotDrawer();
+  }
+}
+
+async function executeCopilotQuery(query, forcedAction = '') {
+  const result = await runCopilotQuery({
+    query,
+    forcedAction,
+    snapshot: {
+      txns: state.txns,
+      merchants: state.merchants,
+      queue: state.queue,
+      chainStatus: state.chainStatus,
+      lang: state.lang,
+    },
+    isOnline: isEffectivelyOnline(),
+  });
+  renderCopilotResult(result);
+}
+
+function setupCopilotVoiceInput() {
+  if (!el.copilotMicBtn) return;
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (typeof SpeechRec !== 'function') {
+    el.copilotMicBtn.hidden = true;
+    return;
+  }
+
+  el.copilotMicBtn.hidden = false;
+  let recognition = null;
+  let listening = false;
+
+  el.copilotMicBtn.addEventListener('click', () => {
+    if (listening && recognition) {
+      recognition.stop();
+      return;
+    }
+
+    try {
+      recognition = new SpeechRec();
+      recognition.lang = state.lang === 'hi' ? 'hi-IN' : 'en-IN';
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+
+      listening = true;
+      el.copilotMicBtn.setAttribute('aria-pressed', 'true');
+      el.copilotInput.placeholder = t('copilot.listening');
+
+      recognition.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        if (transcript) {
+          el.copilotInput.value = transcript;
+          void runSafely('Copilot voice query', () => executeCopilotQuery(transcript));
+        }
+      };
+      recognition.onerror = () => {
+        listening = false;
+        el.copilotMicBtn.setAttribute('aria-pressed', 'false');
+        el.copilotInput.placeholder = t('copilot.promptPlaceholder');
+      };
+      recognition.onend = () => {
+        listening = false;
+        el.copilotMicBtn.setAttribute('aria-pressed', 'false');
+        el.copilotInput.placeholder = t('copilot.promptPlaceholder');
+      };
+
+      recognition.start();
+    } catch {
+      listening = false;
+      el.copilotMicBtn.setAttribute('aria-pressed', 'false');
+    }
+  });
 }
 
 async function refreshAllState() {
@@ -1358,6 +1634,20 @@ function bindEvents() {
       if (state.selectedTxnId) {
         void runSafely('Refresh inspector', () => openInspector(state.selectedTxnId));
       }
+      if (state.copilotOpen) {
+        renderCopilotStatus();
+        renderCopilotResult(
+          state.lastCopilotResult
+            ? answerOfflineQuery(el.copilotInput?.value || '', {
+                txns: state.txns,
+                merchants: state.merchants,
+                queue: state.queue,
+                chainStatus: state.chainStatus,
+                lang: state.lang,
+              })
+            : null
+        );
+      }
     });
   });
 
@@ -1375,9 +1665,48 @@ function bindEvents() {
     renderLedgerTable();
   });
 
-  // Inspector Drawer controls
+  // Inspector Drawer & Copilot Drawer controls
   el.drawerCloseBtn.addEventListener('click', closeInspector);
-  el.drawerBackdrop.addEventListener('click', closeInspector);
+  el.drawerBackdrop.addEventListener('click', () => {
+    closeInspector();
+    closeCopilotDrawer();
+  });
+
+  el.copilotToggleBtn?.addEventListener('click', toggleCopilotDrawer);
+  el.copilotCloseBtn?.addEventListener('click', closeCopilotDrawer);
+
+  const copilotConfigForm = document.getElementById('copilot-config-form');
+  copilotConfigForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    writeCopilotConfig({
+      endpoint: el.copilotApiUrl?.value || '',
+      apiKey: el.copilotApiKey?.value || '',
+    });
+    renderCopilotStatus();
+  });
+
+  el.copilotClearConfigBtn?.addEventListener('click', () => {
+    writeCopilotConfig({ endpoint: '', apiKey: '' });
+    if (el.copilotApiUrl) el.copilotApiUrl.value = '';
+    if (el.copilotApiKey) el.copilotApiKey.value = '';
+    renderCopilotStatus();
+  });
+
+  el.copilotChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const action = chip.dataset.action || '';
+      const query = el.copilotInput?.value || '';
+      void runSafely('Copilot action', () => executeCopilotQuery(query, action));
+    });
+  });
+
+  el.copilotForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const query = el.copilotInput?.value || '';
+    void runSafely('Copilot query', () => executeCopilotQuery(query));
+  });
+
+  setupCopilotVoiceInput();
 
   el.drawerPrevBtn.addEventListener('click', () => {
     const idx = state.txns.findIndex((t) => t.id === state.selectedTxnId);
@@ -1410,9 +1739,14 @@ function bindEvents() {
     );
   });
 
-  // Keyboard shortcuts: N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)
+  // Keyboard shortcuts: A (Copilot), N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (state.copilotOpen) {
+        event.preventDefault();
+        closeCopilotDrawer();
+        return;
+      }
       if (state.selectedTxnId) {
         event.preventDefault();
         closeInspector();
@@ -1441,6 +1775,9 @@ function bindEvents() {
     if (event.key === '/') {
       event.preventDefault();
       el.ledgerSearch.focus();
+    } else if (event.key === 'a' || event.key === 'A') {
+      event.preventDefault();
+      toggleCopilotDrawer();
     } else if (event.key === 'n' || event.key === 'N') {
       event.preventDefault();
       el.borrowerInput.focus();
@@ -1504,5 +1841,5 @@ async function bootstrap() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  void runSafely('Initialize GramLedger', bootstrap);
+  void runSafely('Initialize Aslitag', bootstrap);
 });
