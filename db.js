@@ -1,5 +1,5 @@
 /**
- * GramLedger — IndexedDB Persistence Engine
+ * Aslitag — IndexedDB Persistence Engine
  *
  * Object Stores:
  *  - `merchants`:    Borrower / rural khata accounts with live outstanding balances.
@@ -45,7 +45,7 @@ function txDone(tx) {
 }
 
 /**
- * Open and upgrade the GramLedger IndexedDB database.
+ * Open and upgrade the Aslitag IndexedDB database.
  * @returns {Promise<IDBDatabase>}
  */
 export function openLedgerDB() {
@@ -449,6 +449,26 @@ export async function replaceLedgerSnapshot(merchants, txns) {
     const mTxns = txnsByMerchant.get(merchant.id) || [];
     await reqToPromise(merchantStore.put(recomputeMerchantRecord(merchant, mTxns)));
   }
+
+  await txDone(tx);
+}
+
+/**
+ * Atomically clear all three IndexedDB object stores for clean demo resets.
+ * @returns {Promise<void>}
+ */
+export async function clearAllStores() {
+  const db = await openLedgerDB();
+  const tx = db.transaction(
+    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE],
+    'readwrite'
+  );
+
+  await Promise.all([
+    reqToPromise(tx.objectStore(STORES.MERCHANTS).clear()),
+    reqToPromise(tx.objectStore(STORES.LEDGER_TXNS).clear()),
+    reqToPromise(tx.objectStore(STORES.SYNC_QUEUE).clear()),
+  ]);
 
   await txDone(tx);
 }

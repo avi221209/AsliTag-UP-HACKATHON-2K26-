@@ -24,6 +24,7 @@ import {
   importLedgerSnapshot,
   injectMockConflict,
   recordTransaction,
+  resetDemoLedger,
   resolveConflict,
   restoreTamperedRecord,
   simulateTamperRecord,
@@ -54,7 +55,11 @@ const I18N = {
     'btn.inspectDiff': 'Inspect Diff',
     'btn.simTamper': 'Simulate Tamper',
     'btn.restoreRecord': 'Restore Record',
+    'btn.resetDemo': 'Reset Demo Data',
+    'btn.confirmReset': 'Confirm Reset?',
+    'btn.cancel': 'Cancel',
     'btn.copilot': 'Copilot',
+    'status.resolved': 'RESOLVED',
     'copilot.title': 'Ledger Copilot',
     'copilot.offlineAgent': 'OFFLINE AGENT',
     'copilot.onlineAgent': 'ONLINE AGENT',
@@ -73,10 +78,34 @@ const I18N = {
     'copilot.promptPlaceholder': 'e.g. Asha Devi 1500 upi UTR998811',
     'copilot.run': 'Run',
     'copilot.fillForm': 'Fill Entry Form',
+    'copilot.txChipsLabel': 'Inspect Referenced Blocks',
     'copilot.readyTitle': 'Offline Agent Ready',
     'copilot.readySummary': 'Parse English/Hinglish transactions or ask about balances, pending queue, chain integrity, and >2.5x anomalies.',
     'copilot.listening': 'Listening…',
     'copilot.filledBanner': 'Filled entry form from Copilot — review and click Issue Credit or Record Repayment.',
+    'banner.offlineMode': 'Offline Mode active — entries save to IndexedDB and queue as PENDING.',
+    'banner.offlineSyncBlocked': 'Offline mode active — {count} item(s) queued in IndexedDB.',
+    'banner.networkLost': 'Network lost — operating offline on IndexedDB.',
+    'banner.syncProcessed': 'Sync processed: {synced} synced, {conflicts} conflict(s) flagged.',
+    'banner.syncedClean': 'Synced {synced} queued transaction(s) cleanly.',
+    'banner.syncClear': 'Sync queue is clear. All entries verified.',
+    'banner.conflictResolved': 'Conflict resolved: {detail}.',
+    'banner.conflictLocal': 'Local entry synced',
+    'banner.conflictVoided': 'Duplicate voided (chain preserved)',
+    'banner.txConflict': '{id} flagged as CONFLICT (duplicate reference).',
+    'banner.txSynced': 'Synced {id} · {type} {amount}',
+    'banner.txPending': 'Queued offline (PENDING) · {id}',
+    'banner.conflictInjectedNow': 'Conflict detected on {id} — click row or use Sync Queue to resolve.',
+    'banner.conflictInjectedOffline': 'Conflicting entry {id} queued offline — sync to trigger detection.',
+    'banner.chainValid': 'SHA-256 chain intact: {verified}/{total} blocks verified.',
+    'banner.chainBroken': 'Chain broken at {target}.',
+    'banner.exported': 'Exported {count} transaction(s) ({status}).',
+    'banner.imported': 'Imported {count} verified transaction(s) cleanly.',
+    'banner.malformedJson': 'Malformed JSON file — unable to parse.',
+    'banner.tamperSimulated': 'Tamper simulated on {id} (+₹1 without re-hashing) — chain BROKEN AT {id}.',
+    'banner.tamperRestored': 'Restored {id} — SHA-256 chain integrity VALID.',
+    'banner.resetComplete': 'Demo ledger reset to initial UP records.',
+    'banner.error': '{context}: {detail}',
     'kpi.outstanding': 'Outstanding Credit',
     'kpi.repaid': 'Repaid',
     'kpi.pending': 'Pending Queue',
@@ -176,7 +205,11 @@ const I18N = {
     'btn.inspectDiff': 'अंतर देखें',
     'btn.simTamper': 'छेड़छाड़ जाँच',
     'btn.restoreRecord': 'रिकॉर्ड बहाल',
+    'btn.resetDemo': 'डेमो रीसेट',
+    'btn.confirmReset': 'रीसेट पक्का करें?',
+    'btn.cancel': 'रद्द करें',
     'btn.copilot': 'कोपायलट',
+    'status.resolved': 'निपटारा',
     'copilot.title': 'लेजर कोपायलट',
     'copilot.offlineAgent': 'ऑफ़लाइन एजेंट',
     'copilot.onlineAgent': 'ऑनलाइन एजेंट',
@@ -195,10 +228,34 @@ const I18N = {
     'copilot.promptPlaceholder': 'जैसे Asha Devi 1500 upi UTR998811',
     'copilot.run': 'चलाएँ',
     'copilot.fillForm': 'फॉर्म भरें',
+    'copilot.txChipsLabel': 'संबंधित ब्लॉक खोलें',
     'copilot.readyTitle': 'ऑफ़लाइन एजेंट तैयार',
     'copilot.readySummary': 'अंग्रेजी/हिंग्लिश लेनदेन पार्स करें या बकाया, लंबित कतार, चेन अखंडता व >2.5x असामान्य प्रविष्टि पूछें।',
     'copilot.listening': 'सुन रहा है…',
     'copilot.filledBanner': 'कोपायलट से फॉर्म भरा गया — जाँचकर उधार दें या भुगतान दर्ज चुनें।',
+    'banner.offlineMode': 'ऑफ़लाइन मोड सक्रिय — प्रविष्टियाँ IndexedDB में बकाया के रूप में सहेजी जाएँगी।',
+    'banner.offlineSyncBlocked': 'ऑफ़लाइन मोड सक्रिय — {count} प्रविष्टि(याँ) IndexedDB कतार में सुरक्षित हैं।',
+    'banner.networkLost': 'नेटवर्क बंद — स्थानीय IndexedDB पर ऑफ़लाइन कार्य जारी है।',
+    'banner.syncProcessed': 'सिंक पूर्ण: {synced} सिंक हुए, {conflicts} टकराव चिह्नित।',
+    'banner.syncedClean': '{synced} लंबित लेनदेन सफलतापूर्वक सिंक हुए।',
+    'banner.syncClear': 'सिंक कतार खाली है। सभी प्रविष्टियाँ सत्यापित हैं।',
+    'banner.conflictResolved': 'टकराव सुलझाया गया: {detail}।',
+    'banner.conflictLocal': 'स्थानीय प्रविष्टि सिंक की गई',
+    'banner.conflictVoided': 'डुप्लिकेट रद्द (चेन सुरक्षित)',
+    'banner.txConflict': '{id} में टकराव पाया गया (डुप्लिकेट संदर्भ)।',
+    'banner.txSynced': 'सिंक हुआ {id} · {type} {amount}',
+    'banner.txPending': 'ऑफ़लाइन कतारबद्ध (बकाया) · {id}',
+    'banner.conflictInjectedNow': '{id} पर टकराव मिला — पंक्ति खोलें या सिंक कतार से सुलझाएँ।',
+    'banner.conflictInjectedOffline': 'टकराव प्रविष्टि {id} ऑफ़लाइन कतारबद्ध — जाँच के लिए सिंक करें।',
+    'banner.chainValid': 'SHA-256 चेन वैध है: {verified}/{total} ब्लॉक सत्यापित।',
+    'banner.chainBroken': '{target} पर चेन अखंडता भंग पाई गई।',
+    'banner.exported': '{count} लेनदेन निर्यात किए गए ({status})।',
+    'banner.imported': '{count} सत्यापित लेनदेन सफलतापूर्वक आयात हुए।',
+    'banner.malformedJson': 'अमान्य JSON फ़ाइल — पढ़ा नहीं जा सका।',
+    'banner.tamperSimulated': '{id} पर छेड़छाड़ की गई (+₹1 बिना री-हैश) — चेन {id} पर भंग।',
+    'banner.tamperRestored': '{id} बहाल किया गया — SHA-256 चेन वैध है।',
+    'banner.resetComplete': 'डेमो बहीखाता प्रारंभिक UP रिकॉर्ड पर रीसेट हो गया।',
+    'banner.error': '{context}: {detail}',
     'kpi.outstanding': 'बकाया उधार',
     'kpi.repaid': 'प्राप्त भुगतान',
     'kpi.pending': 'लंबित कतार',
@@ -296,8 +353,12 @@ function writeLangPref(lang) {
   }
 }
 
-function t(key) {
-  return I18N[state.lang]?.[key] ?? I18N.en[key] ?? key;
+function t(key, vars = {}) {
+  let template = I18N[state.lang]?.[key] ?? I18N.en[key] ?? key;
+  for (const [k, v] of Object.entries(vars)) {
+    template = template.replaceAll(`{${k}}`, String(v));
+  }
+  return template;
 }
 
 function readManualOfflinePref() {
@@ -328,6 +389,8 @@ const state = {
   selectedTxnId: null,
   copilotOpen: false,
   lastCopilotResult: null,
+  lastCopilotAction: '',
+  lastBanner: null,
   pwaStatusKey: 'status.localOnly',
   pwaStatusTone: 'muted',
   txns: [],
@@ -394,6 +457,10 @@ const el = {
 
   pwaStatusBadge: document.getElementById('pwa-status-badge'),
   pwaStatusLabel: document.getElementById('pwa-status-label'),
+  resetDemoBtn: document.getElementById('reset-demo-btn'),
+  resetConfirmGroup: document.getElementById('reset-confirm-group'),
+  resetConfirmBtn: document.getElementById('reset-confirm-btn'),
+  resetCancelBtn: document.getElementById('reset-cancel-btn'),
   langButtons: document.querySelectorAll('.lang-btn'),
 
   drawerBackdrop: document.getElementById('drawer-backdrop'),
@@ -509,13 +576,25 @@ function showReceiptBanner(message, shortHash, tone = 'amber') {
   el.receiptHash.hidden = !shortHash;
 }
 
+function showBannerKey(key, vars = {}, shortHash = '', tone = 'amber') {
+  state.lastBanner = { key, vars, shortHash, tone };
+  const resolvedVars = { ...vars };
+  if (resolvedVars.detailKey) {
+    resolvedVars.detail = t(resolvedVars.detailKey);
+  }
+  if (resolvedVars.statusKey) {
+    resolvedVars.status = t(resolvedVars.statusKey);
+  }
+  showReceiptBanner(t(key, resolvedVars), shortHash, tone);
+}
+
 async function runSafely(contextLabel, task) {
   try {
     return await task();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error(`[Aslitag] ${contextLabel}:`, error);
-    showReceiptBanner(`${contextLabel}: ${detail}`, '', 'amber');
+    showBannerKey('banner.error', { context: contextLabel, detail }, '', 'amber');
     return undefined;
   }
 }
@@ -536,6 +615,15 @@ function applyI18n() {
   el.langButtons.forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.lang === state.lang));
   });
+
+  if (state.lastBanner && !el.receiptBanner.hidden) {
+    showBannerKey(
+      state.lastBanner.key,
+      state.lastBanner.vars,
+      state.lastBanner.shortHash,
+      state.lastBanner.tone
+    );
+  }
 
   setPwaStatus(state.pwaStatusKey, state.pwaStatusTone);
 }
@@ -1030,16 +1118,12 @@ async function openInspector(txnId) {
         await restoreTamperedRecord(txn.id, backupAmount);
         tamperBackups.delete(txn.id);
         await refreshAllState();
-        showReceiptBanner(`Restored ${txn.id} — SHA-256 chain integrity VALID.`, txn.shortHash, 'emerald');
+        showBannerKey('banner.tamperRestored', { id: txn.id }, txn.shortHash, 'emerald');
       } else {
         tamperBackups.set(txn.id, Number(txn.amount));
         await simulateTamperRecord(txn.id, Number(txn.amount));
         await refreshAllState();
-        showReceiptBanner(
-          `Tamper simulated on ${txn.id} (+₹1 without re-hashing) — chain BROKEN AT ${txn.id}.`,
-          txn.shortHash,
-          'amber'
-        );
+        showBannerKey('banner.tamperSimulated', { id: txn.id }, txn.shortHash, 'amber');
       }
     });
   });
@@ -1051,7 +1135,10 @@ async function openInspector(txnId) {
   // 3. Conflict Resolution Diff (if conflict or resolved conflict note present)
   if (txn.syncStatus === 'CONFLICT' || txn.conflictReason) {
     const colliding = findCollidingTxn(txn);
-    const diffBadge = createStatusBadge(txn.syncStatus === 'CONFLICT' ? 'CONFLICT' : 'RESOLVED', txn.syncStatus === 'CONFLICT' ? 'amber' : 'emerald');
+    const diffBadge = createStatusBadge(
+      txn.syncStatus === 'CONFLICT' ? t('status.conflict') : t('status.resolved'),
+      txn.syncStatus === 'CONFLICT' ? 'amber' : 'emerald'
+    );
     const diffSec = buildDrawerSection(t('drawer.diff'), diffBadge);
 
     if (txn.conflictReason) {
@@ -1151,11 +1238,15 @@ async function openInspector(txnId) {
     el.drawer.classList.add('is-open');
     el.drawer.setAttribute('aria-hidden', 'false');
     document.body.classList.add('drawer-open');
+    el.drawerCloseBtn?.focus();
   });
 }
 
 function closeInspector() {
   if (!state.selectedTxnId) return;
+  if (document.activeElement instanceof HTMLElement && el.drawer.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
   state.selectedTxnId = null;
   el.drawer.classList.remove('is-open');
   el.drawer.setAttribute('aria-hidden', 'true');
@@ -1219,6 +1310,27 @@ function renderCopilotResult(result) {
     sec.body.appendChild(createKvRow(row.label, row.value, Boolean(row.mono)));
   }
 
+  if (Array.isArray(data.txChips) && data.txChips.length > 0) {
+    const chipLabel = document.createElement('span');
+    chipLabel.className = 'kv-label';
+    chipLabel.textContent = t('copilot.txChipsLabel');
+
+    const chipRow = document.createElement('div');
+    chipRow.className = 'tx-chip-row';
+    for (const chip of data.txChips) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hash-chip hash-chip--interactive mono';
+      btn.textContent = `${chip.txnId} · ${chip.borrowerName}`;
+      btn.addEventListener('click', () => {
+        closeCopilotDrawer();
+        void runSafely('Inspect block', () => openInspector(chip.txnId));
+      });
+      chipRow.appendChild(btn);
+    }
+    sec.body.append(chipLabel, chipRow);
+  }
+
   if (data.kind === 'PARSED_TX' && data.parsed) {
     const actions = document.createElement('div');
     actions.className = 'queue-item__actions';
@@ -1245,7 +1357,7 @@ function applyParsedToEntryForm(parsed) {
   el.refInput.value = parsed.reference || '';
 
   closeCopilotDrawer();
-  showReceiptBanner(t('copilot.filledBanner'), '', 'emerald');
+  showBannerKey('copilot.filledBanner', {}, '', 'emerald');
   if (!parsed.borrowerName) {
     el.borrowerInput.focus();
   } else {
@@ -1279,6 +1391,12 @@ function openCopilotDrawer() {
 
 function closeCopilotDrawer() {
   if (!state.copilotOpen) return;
+  if (
+    document.activeElement instanceof HTMLElement &&
+    el.copilotDrawer.contains(document.activeElement)
+  ) {
+    document.activeElement.blur();
+  }
   state.copilotOpen = false;
   el.copilotToggleBtn?.setAttribute('aria-expanded', 'false');
   el.copilotDrawer.classList.remove('is-open');
@@ -1301,6 +1419,7 @@ function toggleCopilotDrawer() {
 }
 
 async function executeCopilotQuery(query, forcedAction = '') {
+  state.lastCopilotAction = forcedAction;
   const result = await runCopilotQuery({
     query,
     forcedAction,
@@ -1405,22 +1524,14 @@ function toggleOfflineMode() {
   if (isEffectivelyOnline()) {
     void runSafely('Reconnect sync', () => handleSyncNow({ silentIfEmpty: true }));
   } else {
-    showReceiptBanner(
-      'Offline Mode active — entries save to IndexedDB and queue as PENDING.',
-      '',
-      'amber'
-    );
+    showBannerKey('banner.offlineMode', {}, '', 'amber');
   }
 }
 
 async function handleSyncNow({ silentIfEmpty = false } = {}) {
   if (!isEffectivelyOnline()) {
     const pendingCount = state.queue.filter((q) => q.status === 'PENDING_SYNC').length;
-    showReceiptBanner(
-      `Offline mode active — ${pendingCount} item(s) queued in IndexedDB.`,
-      '',
-      'amber'
-    );
+    showBannerKey('banner.offlineSyncBlocked', { count: pendingCount }, '', 'amber');
     return;
   }
 
@@ -1430,27 +1541,33 @@ async function handleSyncNow({ silentIfEmpty = false } = {}) {
   if (silentIfEmpty && result.synced === 0 && result.conflicts === 0) return;
 
   if (result.conflicts > 0) {
-    showReceiptBanner(
-      `Sync processed: ${result.synced} synced, ${result.conflicts} conflict(s) flagged.`,
+    showBannerKey(
+      'banner.syncProcessed',
+      { synced: result.synced, conflicts: result.conflicts },
       state.chainStatus.headHash.slice(0, 8),
       'amber'
     );
   } else if (result.synced > 0) {
-    showReceiptBanner(
-      `Synced ${result.synced} queued transaction(s) cleanly.`,
+    showBannerKey(
+      'banner.syncedClean',
+      { synced: result.synced },
       state.chainStatus.headHash.slice(0, 8),
       'emerald'
     );
   } else {
-    showReceiptBanner('Sync queue is clear. All entries verified.', '', 'emerald');
+    showBannerKey('banner.syncClear', {}, '', 'emerald');
   }
 }
 
 async function handleResolveConflict(queueId, strategy) {
   await resolveConflict(queueId, strategy);
   await refreshAllState();
-  const label = strategy === 'KEEP_LOCAL' ? 'Local entry synced' : 'Duplicate voided (chain preserved)';
-  showReceiptBanner(`Conflict resolved: ${label}.`, state.chainStatus.headHash.slice(0, 8), 'emerald');
+  showBannerKey(
+    'banner.conflictResolved',
+    { detailKey: strategy === 'KEEP_LOCAL' ? 'banner.conflictLocal' : 'banner.conflictVoided' },
+    state.chainStatus.headHash.slice(0, 8),
+    'emerald'
+  );
 }
 
 async function handleFormSubmit(event) {
@@ -1484,25 +1601,18 @@ async function handleFormSubmit(event) {
       await refreshAllState();
 
       if (syncResult.conflicts > 0) {
-        showReceiptBanner(
-          `${txn.id} flagged as CONFLICT (duplicate reference).`,
-          txn.shortHash,
-          'amber'
-        );
+        showBannerKey('banner.txConflict', { id: txn.id }, txn.shortHash, 'amber');
       } else {
-        showReceiptBanner(
-          `Synced ${txn.id} · ${txType} ${formatINR(txn.amount)}`,
+        showBannerKey(
+          'banner.txSynced',
+          { id: txn.id, type: txType, amount: formatINR(txn.amount) },
           txn.shortHash,
           'emerald'
         );
       }
     } else {
       await refreshAllState();
-      showReceiptBanner(
-        `Queued offline (PENDING) · ${txn.id}`,
-        txn.shortHash,
-        'amber'
-      );
+      showBannerKey('banner.txPending', { id: txn.id }, txn.shortHash, 'amber');
     }
 
     el.amountInput.value = '';
@@ -1529,17 +1639,9 @@ function bindEvents() {
       const res = await injectMockConflict(isEffectivelyOnline());
       await refreshAllState();
       if (res.detectedImmediately) {
-        showReceiptBanner(
-          `Conflict detected on ${res.txn.id} — click row or use Sync Queue to resolve.`,
-          res.txn.shortHash,
-          'amber'
-        );
+        showBannerKey('banner.conflictInjectedNow', { id: res.txn.id }, res.txn.shortHash, 'amber');
       } else {
-        showReceiptBanner(
-          `Conflicting entry ${res.txn.id} queued offline — sync to trigger detection.`,
-          res.txn.shortHash,
-          'amber'
-        );
+        showBannerKey('banner.conflictInjectedOffline', { id: res.txn.id }, res.txn.shortHash, 'amber');
       }
     });
   });
@@ -1548,14 +1650,19 @@ function bindEvents() {
     void runSafely('Verify chain', async () => {
       await refreshAllState();
       if (state.chainStatus.valid) {
-        showReceiptBanner(
-          `SHA-256 chain intact: ${state.chainStatus.verifiedCount}/${state.chainStatus.totalCount} blocks verified.`,
+        showBannerKey(
+          'banner.chainValid',
+          {
+            verified: state.chainStatus.verifiedCount,
+            total: state.chainStatus.totalCount,
+          },
           state.chainStatus.headHash.slice(0, 8),
           'emerald'
         );
       } else {
-        showReceiptBanner(
-          `Chain broken at ${state.chainStatus.brokenAtId || `SEQ #${state.chainStatus.brokenAtSeq}`}.`,
+        showBannerKey(
+          'banner.chainBroken',
+          { target: state.chainStatus.brokenAtId || `SEQ #${state.chainStatus.brokenAtSeq}` },
           state.chainStatus.headHash.slice(0, 8),
           'amber'
         );
@@ -1576,8 +1683,12 @@ function bindEvents() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      showReceiptBanner(
-        `Exported ${snapshot.ledger_txns.length} transaction(s) (${snapshot.chainValid ? 'VALID' : 'BROKEN'}).`,
+      showBannerKey(
+        'banner.exported',
+        {
+          count: snapshot.ledger_txns.length,
+          statusKey: snapshot.chainValid ? 'status.valid' : 'status.brokenAt',
+        },
         snapshot.headHash.slice(0, 8),
         snapshot.chainValid ? 'emerald' : 'amber'
       );
@@ -1599,15 +1710,16 @@ function bindEvents() {
       try {
         parsed = JSON.parse(rawText);
       } catch {
-        throw new Error('Malformed JSON file — unable to parse.');
+        throw new Error(t('banner.malformedJson'));
       }
 
       const result = await importLedgerSnapshot(parsed);
       tamperBackups.clear();
       closeInspector();
       await refreshAllState();
-      showReceiptBanner(
-        `Imported ${result.importedCount} verified transaction(s) cleanly.`,
+      showBannerKey(
+        'banner.imported',
+        { count: result.importedCount },
         result.headHash.slice(0, 8),
         'emerald'
       );
@@ -1617,6 +1729,44 @@ function bindEvents() {
   el.printPassbookBtn.addEventListener('click', () => {
     renderTelemetry();
     window.print();
+  });
+
+  let resetConfirmTimer = null;
+  function hideResetConfirm() {
+    if (resetConfirmTimer) {
+      clearTimeout(resetConfirmTimer);
+      resetConfirmTimer = null;
+    }
+    if (el.resetDemoBtn) el.resetDemoBtn.hidden = false;
+    if (el.resetConfirmGroup) el.resetConfirmGroup.hidden = true;
+  }
+
+  el.resetDemoBtn?.addEventListener('click', () => {
+    el.resetDemoBtn.hidden = true;
+    if (el.resetConfirmGroup) el.resetConfirmGroup.hidden = false;
+    resetConfirmTimer = setTimeout(hideResetConfirm, 10000);
+  });
+
+  el.resetCancelBtn?.addEventListener('click', hideResetConfirm);
+
+  el.resetConfirmBtn?.addEventListener('click', () => {
+    hideResetConfirm();
+    void runSafely('Reset demo data', async () => {
+      await resetDemoLedger();
+      tamperBackups.clear();
+      state.filter = 'ALL';
+      state.search = '';
+      state.lastCopilotResult = null;
+      state.lastCopilotAction = '';
+      if (el.ledgerSearch) el.ledgerSearch.value = '';
+      el.filterTabs.forEach((tab) => {
+        tab.setAttribute('aria-selected', String(tab.dataset.filter === 'ALL'));
+      });
+      closeInspector();
+      closeCopilotDrawer();
+      await refreshAllState();
+      showBannerKey('banner.resetComplete', {}, state.chainStatus.headHash.slice(0, 8), 'emerald');
+    });
   });
 
   el.langButtons.forEach((btn) => {
@@ -1638,13 +1788,17 @@ function bindEvents() {
         renderCopilotStatus();
         renderCopilotResult(
           state.lastCopilotResult
-            ? answerOfflineQuery(el.copilotInput?.value || '', {
-                txns: state.txns,
-                merchants: state.merchants,
-                queue: state.queue,
-                chainStatus: state.chainStatus,
-                lang: state.lang,
-              })
+            ? answerOfflineQuery(
+                el.copilotInput?.value || '',
+                {
+                  txns: state.txns,
+                  merchants: state.merchants,
+                  queue: state.queue,
+                  chainStatus: state.chainStatus,
+                  lang: state.lang,
+                },
+                state.lastCopilotAction
+              )
             : null
         );
       }
@@ -1732,11 +1886,7 @@ function bindEvents() {
   window.addEventListener('offline', () => {
     state.browserOnline = false;
     renderNetworkStatus();
-    showReceiptBanner(
-      'Network lost — operating offline on IndexedDB.',
-      '',
-      'amber'
-    );
+    showBannerKey('banner.networkLost', {}, '', 'amber');
   });
 
   // Keyboard shortcuts: A (Copilot), N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)

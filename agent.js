@@ -440,6 +440,19 @@ export function answerOfflineQuery(rawQuery, snapshot, forcedAction = '') {
     /chain|hash|tamper|integrity|verify|चेन|हैश|अखंडता|जाँच/i.test(lower)
   ) {
     const cs = metrics.chainStatus;
+    const txns = snapshot.txns || [];
+    const chipMap = new Map();
+    if (!cs.valid && cs.brokenAtId) {
+      const brokenTxn = txns.find((t) => t.id === cs.brokenAtId);
+      if (brokenTxn) chipMap.set(brokenTxn.id, { txnId: brokenTxn.id, borrowerName: brokenTxn.borrowerName });
+    }
+    for (const txn of [...txns].sort((a, b) => b.seq - a.seq)) {
+      if (chipMap.size >= 4) break;
+      if (!chipMap.has(txn.id)) {
+        chipMap.set(txn.id, { txnId: txn.id, borrowerName: txn.borrowerName });
+      }
+    }
+
     return {
       mode: 'OFFLINE',
       kind: 'INFO',
@@ -473,6 +486,7 @@ export function answerOfflineQuery(rawQuery, snapshot, forcedAction = '') {
           mono: true,
         },
       ],
+      txChips: [...chipMap.values()],
     };
   }
 
@@ -487,6 +501,20 @@ export function answerOfflineQuery(rawQuery, snapshot, forcedAction = '') {
       mono: true,
     }));
 
+    const txChips = metrics.anomalies.map((a) => ({
+      txnId: a.txnId,
+      borrowerName: a.borrowerName,
+    }));
+
+    if (!txChips.length && (snapshot.txns || []).length) {
+      const largest = [...snapshot.txns]
+        .filter((t) => t.syncStatus !== 'VOIDED')
+        .sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+      if (largest) {
+        txChips.push({ txnId: largest.id, borrowerName: largest.borrowerName });
+      }
+    }
+
     return {
       mode: 'OFFLINE',
       kind: 'INFO',
@@ -499,6 +527,7 @@ export function answerOfflineQuery(rawQuery, snapshot, forcedAction = '') {
           ? 'कोई असामान्य लेनदेन (>2.5x औसत) नहीं मिला।'
           : 'No anomalies detected above 2.5x merchant mean.',
       rows,
+      txChips,
     };
   }
 
@@ -506,6 +535,21 @@ export function answerOfflineQuery(rawQuery, snapshot, forcedAction = '') {
   const topLabel = metrics.topMerchant
     ? `${metrics.topMerchant.name} (${formatINR(metrics.topMerchant.outstanding)})`
     : '—';
+
+  const summaryChipMap = new Map();
+  for (const txn of snapshot.txns || []) {
+    if (txn.syncStatus === 'PENDING_SYNC' || txn.syncStatus === 'CONFLICT') {
+      summaryChipMap.set(txn.id, { txnId: txn.id, borrowerName: txn.borrowerName });
+    }
+  }
+  if (metrics.topMerchant) {
+    const topTxn = [...(snapshot.txns || [])]
+      .filter((t) => t.merchantId === metrics.topMerchant.id && t.syncStatus !== 'VOIDED')
+      .sort((a, b) => b.seq - a.seq)[0];
+    if (topTxn && !summaryChipMap.has(topTxn.id)) {
+      summaryChipMap.set(topTxn.id, { txnId: topTxn.id, borrowerName: topTxn.borrowerName });
+    }
+  }
 
   return {
     mode: 'OFFLINE',
@@ -542,6 +586,7 @@ export function answerOfflineQuery(rawQuery, snapshot, forcedAction = '') {
         mono: true,
       },
     ],
+    txChips: [...summaryChipMap.values()].slice(0, 6),
   };
 }
 
@@ -650,13 +695,22 @@ export async function runCopilotQuery({ query, forcedAction = '', snapshot, isOn
     };
   } catch (error) {
     const offlineFallback = answerOfflineQuery(query, snapshot, forcedAction);
-    const reason = error instanceof Error ? error.message : 'Network error';
+    const isTimeout = error instanceof Error && error.name === 'AbortError';
+    const detail = isTimeout
+      ? snapshot.lang === 'hi'
+        ? 'टाइमआउट'
+        : 'timeout'
+      : error instanceof Error && /^HTTP \d+/.test(error.message)
+        ? error.message
+        : snapshot.lang === 'hi'
+          ? 'त्रुटि'
+          : 'error';
     return {
       ...offlineFallback,
       fallbackNotice:
         snapshot.lang === 'hi'
-          ? `ऑनलाइन कॉल विफल (${reason}) — ऑफ़लाइन एजेंट से उत्तर दिखाया गया।`
-          : `Online endpoint failed (${reason}) — served by Offline Agent.`,
+          ? `ऑफ़लाइन एजेंट पर स्विच · ${detail}`
+          : `Switched to Offline Agent · ${detail}`,
     };
   } finally {
     clearTimeout(timeoutId);

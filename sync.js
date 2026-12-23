@@ -1,5 +1,5 @@
 /**
- * GramLedger — Cryptographic Hash Chain & Offline Sync Engine
+ * Aslitag — Cryptographic Hash Chain & Offline Sync Engine
  *
  * Capabilities:
  *  - Deterministic SHA-256 chaining (`previousHash + canonicalPayload + timestamp`)
@@ -10,6 +10,7 @@
  */
 
 import {
+  clearAllStores,
   commitLedgerTransaction,
   listLedgerEntries,
   listMerchants,
@@ -225,6 +226,77 @@ export function recordTransaction(input) {
   });
 }
 
+async function writeInitialSeedRecords() {
+  const seedEntries = [
+    {
+      borrowerName: 'Kishan Lal',
+      type: 'CREDIT',
+      amount: 3200,
+      rail: 'CASH',
+      reference: 'VCH-001 · Kharif seed advance',
+      timestamp: '2026-12-22T07:50:00.000Z',
+      syncStatus: 'VERIFIED',
+    },
+    {
+      borrowerName: 'Kishan Lal',
+      type: 'REPAYMENT',
+      amount: 1250,
+      rail: 'UPI',
+      reference: 'UTR409281',
+      timestamp: '2026-12-22T08:15:00.000Z',
+      syncStatus: 'VERIFIED',
+    },
+    {
+      borrowerName: 'Savitri Devi',
+      type: 'CREDIT',
+      amount: 2400,
+      rail: 'CASH',
+      reference: 'VCH-089 · Dairy feed',
+      timestamp: '2026-12-22T08:30:00.000Z',
+      syncStatus: 'PENDING_SYNC',
+    },
+  ];
+
+  let prevHash = GENESIS_HASH;
+  let seq = 1;
+
+  for (const item of seedEntries) {
+    const id = `TX-${String(seq).padStart(4, '0')}`;
+    const merchantId = normalizeMerchantId(item.borrowerName);
+    const hash = await computeEntryHash(
+      {
+        seq,
+        id,
+        merchantId,
+        type: item.type,
+        amount: item.amount,
+        rail: item.rail,
+        reference: item.reference,
+      },
+      prevHash,
+      item.timestamp
+    );
+
+    await commitLedgerTransaction({
+      id,
+      seq,
+      borrowerName: item.borrowerName,
+      type: item.type,
+      amount: item.amount,
+      rail: item.rail,
+      reference: item.reference,
+      timestamp: item.timestamp,
+      previousHash: prevHash,
+      hash,
+      syncStatus: item.syncStatus,
+      enqueueSync: item.syncStatus === 'PENDING_SYNC',
+    });
+
+    prevHash = hash;
+    seq += 1;
+  }
+}
+
 /**
  * Seed initial baseline records on first run so the ledger starts with a valid
  * verifiable SHA-256 chain in IndexedDB.
@@ -234,75 +306,18 @@ export function ensureInitialSeed() {
   return withEngineLock(async () => {
     const existing = await listLedgerEntries();
     if (existing.length > 0) return;
+    await writeInitialSeedRecords();
+  });
+}
 
-    const seedEntries = [
-      {
-        borrowerName: 'Kishan Lal',
-        type: 'CREDIT',
-        amount: 3200,
-        rail: 'CASH',
-        reference: 'VCH-001 · Kharif seed advance',
-        timestamp: '2026-12-22T07:50:00.000Z',
-        syncStatus: 'VERIFIED',
-      },
-      {
-        borrowerName: 'Kishan Lal',
-        type: 'REPAYMENT',
-        amount: 1250,
-        rail: 'UPI',
-        reference: 'UTR409281',
-        timestamp: '2026-12-22T08:15:00.000Z',
-        syncStatus: 'VERIFIED',
-      },
-      {
-        borrowerName: 'Savitri Devi',
-        type: 'CREDIT',
-        amount: 2400,
-        rail: 'CASH',
-        reference: 'VCH-089 · Dairy feed',
-        timestamp: '2026-12-22T08:30:00.000Z',
-        syncStatus: 'PENDING_SYNC',
-      },
-    ];
-
-    let prevHash = GENESIS_HASH;
-    let seq = 1;
-
-    for (const item of seedEntries) {
-      const id = `TX-${String(seq).padStart(4, '0')}`;
-      const merchantId = normalizeMerchantId(item.borrowerName);
-      const hash = await computeEntryHash(
-        {
-          seq,
-          id,
-          merchantId,
-          type: item.type,
-          amount: item.amount,
-          rail: item.rail,
-          reference: item.reference,
-        },
-        prevHash,
-        item.timestamp
-      );
-
-      await commitLedgerTransaction({
-        id,
-        seq,
-        borrowerName: item.borrowerName,
-        type: item.type,
-        amount: item.amount,
-        rail: item.rail,
-        reference: item.reference,
-        timestamp: item.timestamp,
-        previousHash: prevHash,
-        hash,
-        syncStatus: item.syncStatus,
-        enqueueSync: item.syncStatus === 'PENDING_SYNC',
-      });
-
-      prevHash = hash;
-      seq += 1;
-    }
+/**
+ * Wipe all IndexedDB stores and reseed the clean initial UP merchant ledger.
+ * @returns {Promise<void>}
+ */
+export function resetDemoLedger() {
+  return withEngineLock(async () => {
+    await clearAllStores();
+    await writeInitialSeedRecords();
   });
 }
 

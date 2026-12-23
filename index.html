@@ -231,10 +231,17 @@
 
           <div class="panel__footer panel__footer--split">
             <span data-i18n="ledger.footerHint">Click any ledger row to inspect its SHA-256 chain block, sync payload, or conflict diff.</span>
-            <span id="pwa-status-badge" class="status-badge status-badge--muted" title="Offline shell cache status">
-              <span class="status-dot" aria-hidden="true"></span>
-              <span id="pwa-status-label">LOCAL ONLY</span>
-            </span>
+            <div class="footer-tools">
+              <button id="reset-demo-btn" type="button" class="btn btn--sm" data-i18n="btn.resetDemo">Reset Demo Data</button>
+              <span id="reset-confirm-group" class="footer-tools" hidden>
+                <button id="reset-confirm-btn" type="button" class="btn btn--sm btn--primary" data-i18n="btn.confirmReset">Confirm Reset?</button>
+                <button id="reset-cancel-btn" type="button" class="btn btn--sm" data-i18n="btn.cancel">Cancel</button>
+              </span>
+              <span id="pwa-status-badge" class="status-badge status-badge--muted" title="Offline shell cache status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="pwa-status-label">LOCAL ONLY</span>
+              </span>
+            </div>
           </div>
 
           <div class="print-passbook-footer mono" aria-hidden="true">
