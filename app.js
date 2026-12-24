@@ -17,19 +17,25 @@ import {
 } from './agent.js';
 import {
   buildCanonicalPayload,
+  buildSignedReceiptToken,
   computeEntryHash,
   ensureInitialSeed,
+  evaluateOfflineUpiPolicy,
   exportLedgerSnapshot,
   flushSyncQueue,
   GENESIS_HASH,
   importLedgerSnapshot,
   injectMockConflict,
+  markTransactionQueueForOnlineUpi,
+  RBI_OFFLINE_POLICY,
   recordTransaction,
   resetDemoLedger,
   resolveConflict,
   restoreTamperedRecord,
   simulateTamperRecord,
   verifyHashChain,
+  verifyHashSignature,
+  verifySignedReceiptToken,
 } from './sync.js';
 
 const OFFLINE_PREF_KEY = 'gramledger:manualOffline';
@@ -42,6 +48,7 @@ const I18N = {
     'btn.goOnline': 'Go Online',
     'btn.exportJson': 'Export JSON',
     'btn.importJson': 'Import JSON',
+    'btn.verifyReceipt': 'Verify Receipt',
     'btn.print': 'Print',
     'btn.injectConflict': 'Inject Conflict',
     'btn.verify': 'Verify',
@@ -49,6 +56,10 @@ const I18N = {
     'btn.prevBlock': 'Prev Block',
     'btn.nextBlock': 'Next Block',
     'btn.copyJson': 'Copy JSON',
+    'btn.copyReceipt': 'Copy Signed Receipt',
+    'btn.receiptCopied': 'Receipt Copied',
+    'btn.verifySignature': 'Verify Signature',
+    'btn.clear': 'Clear',
     'btn.copied': 'Copied',
     'btn.clearFilters': 'Clear Filters',
     'btn.keepLocal': 'Keep Local',
@@ -168,6 +179,40 @@ const I18N = {
     'status.offlineReady': 'OFFLINE READY',
     'status.caching': 'CACHING',
     'status.localOnly': 'LOCAL ONLY',
+    'status.signedP256': 'SIGNED · ECDSA-P256',
+    'status.sigInvalid': 'SIG INVALID',
+    'status.unsigned': 'UNSIGNED',
+    'status.authenticSig': 'AUTHENTIC SIGNATURE',
+    'status.forgedSig': 'FORGED / TAMPERED',
+    'modal.verifyTitle': 'Verify Signed Receipt',
+    'modal.verifyLabel': 'Paste Base64 signed receipt token (offline ECDSA P-256)',
+    'modal.verifyPlaceholder': 'eyJ2IjoxLCJhbGciOiJFQ0RTQS1QMjU2LVNIQTI1NiIs...',
+    'modal.verifyValidReason': 'Canonical SHA-256 digest and ECDSA P-256 device signature verified offline.',
+    'modal.verifyHashMismatch': 'Payload digest mismatch: receipt fields were altered after hashing.',
+    'modal.verifySigInvalid': 'ECDSA P-256 signature verification failed for this payload hash and public key.',
+    'modal.verifyMalformed': 'Malformed receipt token: unable to decode base64 JSON proof.',
+    'modal.verifyEmpty': 'Paste a signed receipt token before running verification.',
+    'modal.verifyAlg': 'Algorithm',
+    'modal.verifyHashCheck': 'SHA-256 Digest',
+    'modal.verifySigCheck': 'ECDSA P-256 Sig',
+    'modal.pass': 'PASS',
+    'modal.fail': 'FAIL',
+    'banner.receiptCopied': 'Copied signed ECDSA-P256 receipt token for {id}.',
+    'policy.alertTitle': 'RBI OFFLINE UPI POLICY',
+    'policy.switchCash': 'Switch to CASH',
+    'policy.queueOnline': 'Queue for Online UPI',
+    'policy.queuedMarked': 'Marked: QUEUE_FOR_ONLINE_UPI',
+    'policy.capLabel': 'Offline UPI Cap',
+    'policy.perTxnHint': 'Max ₹500/txn',
+    'policy.dailyPrefix': 'Daily',
+    'policy.perTxnBreach': 'exceeds ₹500/txn offline limit',
+    'policy.pendingBreach': 'exceeds ₹2,000 pending offline UPI cap',
+    'policy.dailyBreach': 'exceeds ₹4,000 daily offline UPI cap',
+    'policy.alertDetail': 'Amount {amount} {reasons}. Switch to CASH or queue for online UPI.',
+    'policy.postSubmitDetail': '{id} ({amount}) saved offline above RBI UPI Lite X limits ({reasons}).',
+    'policy.armedDetail': 'Entry marked as QUEUE_FOR_ONLINE_UPI — excluded from offline UPI Lite X cap.',
+    'policy.bannerQueuedOnline': '{id} marked as QUEUE_FOR_ONLINE_UPI.',
+    'policy.railSwitchedCash': 'Switched payment rail to CASH to stay compliant offline.',
     'empty.noMatchTitle': 'No matching ledger entries',
     'empty.noMatchDesc': 'Adjust the active status filter or search query.',
     'empty.noTxTitle': 'No transactions recorded yet',
@@ -193,6 +238,8 @@ const I18N = {
     'drawer.prevHash': 'Previous Block Hash',
     'drawer.currHash': 'Current Block Hash',
     'drawer.preImage': 'Canonical Pre-Image',
+    'drawer.signature': 'Device Signature (ECDSA P-256)',
+    'drawer.pubKey': 'Device Public Key (JWK)',
   },
   hi: {
     'btn.sync': 'सिंक',
@@ -200,6 +247,7 @@ const I18N = {
     'btn.goOnline': 'ऑनलाइन हों',
     'btn.exportJson': 'निर्यात JSON',
     'btn.importJson': 'आयात JSON',
+    'btn.verifyReceipt': 'रसीद जाँचें',
     'btn.print': 'प्रिंट',
     'btn.injectConflict': 'टकराव जोड़ें',
     'btn.verify': 'जाँचें',
@@ -207,6 +255,10 @@ const I18N = {
     'btn.prevBlock': 'पिछला ब्लॉक',
     'btn.nextBlock': 'अगला ब्लॉक',
     'btn.copyJson': 'JSON कॉपी',
+    'btn.copyReceipt': 'हस्ताक्षरित रसीद कॉपी',
+    'btn.receiptCopied': 'रसीद कॉपी हुई',
+    'btn.verifySignature': 'हस्ताक्षर जाँचें',
+    'btn.clear': 'साफ़ करें',
     'btn.copied': 'कॉपी हुआ',
     'btn.clearFilters': 'फ़िल्टर हटाएँ',
     'btn.keepLocal': 'स्थानीय रखें',
@@ -326,6 +378,40 @@ const I18N = {
     'status.offlineReady': 'ऑफ़लाइन तैयार',
     'status.caching': 'कैश जारी',
     'status.localOnly': 'स्थानीय',
+    'status.signedP256': 'हस्ताक्षरित · ECDSA-P256',
+    'status.sigInvalid': 'अमान्य हस्ताक्षर',
+    'status.unsigned': 'बिना हस्ताक्षर',
+    'status.authenticSig': 'प्रामाणिक हस्ताक्षर',
+    'status.forgedSig': 'जाली / छेड़छाड़',
+    'modal.verifyTitle': 'हस्ताक्षरित रसीद सत्यापन',
+    'modal.verifyLabel': 'Base64 हस्ताक्षरित रसीद टोकन पेस्ट करें (ऑफ़लाइन ECDSA P-256)',
+    'modal.verifyPlaceholder': 'eyJ2IjoxLCJhbGciOiJFQ0RTQS1QMjU2LVNIQTI1NiIs...',
+    'modal.verifyValidReason': 'SHA-256 डाइजेस्ट और ECDSA P-256 डिवाइस हस्ताक्षर ऑफ़लाइन सत्यापित हुए।',
+    'modal.verifyHashMismatch': 'पेलोड डाइजेस्ट असंगति: हैशिंग के बाद रसीद विवरण बदला गया है।',
+    'modal.verifySigInvalid': 'इस हैश और पब्लिक कुंजी के लिए ECDSA P-256 हस्ताक्षर अमान्य है।',
+    'modal.verifyMalformed': 'अमान्य रसीद टोकन: Base64 JSON पढ़ा नहीं जा सका।',
+    'modal.verifyEmpty': 'जाँचने से पहले हस्ताक्षरित रसीद टोकन पेस्ट करें।',
+    'modal.verifyAlg': 'एल्गोरिदम',
+    'modal.verifyHashCheck': 'SHA-256 डाइजेस्ट',
+    'modal.verifySigCheck': 'ECDSA P-256 हस्ताक्षर',
+    'modal.pass': 'सफल',
+    'modal.fail': 'विफल',
+    'banner.receiptCopied': '{id} का हस्ताक्षरित ECDSA-P256 रसीद टोकन कॉपी हुआ।',
+    'policy.alertTitle': 'RBI ऑफ़लाइन UPI नीति',
+    'policy.switchCash': 'CASH में बदलें',
+    'policy.queueOnline': 'ऑनलाइन UPI हेतु कतारबद्ध',
+    'policy.queuedMarked': 'चिह्नित: QUEUE_FOR_ONLINE_UPI',
+    'policy.capLabel': 'ऑफ़लाइन UPI सीमा',
+    'policy.perTxnHint': 'अधिकतम ₹500/लेनदेन',
+    'policy.dailyPrefix': 'दैनिक',
+    'policy.perTxnBreach': '₹500/लेनदेन सीमा से अधिक',
+    'policy.pendingBreach': '₹2,000 लंबित ऑफ़लाइन UPI सीमा से अधिक',
+    'policy.dailyBreach': '₹4,000 दैनिक ऑफ़लाइन UPI सीमा से अधिक',
+    'policy.alertDetail': 'राशि {amount} {reasons}। CASH चुनें या ऑनलाइन UPI हेतु कतारबद्ध करें।',
+    'policy.postSubmitDetail': '{id} ({amount}) RBI UPI Lite X सीमा से ऊपर सहेजा गया ({reasons})।',
+    'policy.armedDetail': 'प्रविष्टि QUEUE_FOR_ONLINE_UPI चिह्नित — ऑफ़लाइन UPI सीमा से बाहर।',
+    'policy.bannerQueuedOnline': '{id} को QUEUE_FOR_ONLINE_UPI के रूप में चिह्नित किया गया।',
+    'policy.railSwitchedCash': 'ऑफ़लाइन अनुपालन हेतु माध्यम CASH में बदला गया।',
     'empty.noMatchTitle': 'कोई मिलान प्रविष्टि नहीं',
     'empty.noMatchDesc': 'स्थिति फ़िल्टर या खोज शब्द बदलकर देखें।',
     'empty.noTxTitle': 'अभी कोई लेनदेन दर्ज नहीं',
@@ -351,6 +437,8 @@ const I18N = {
     'drawer.prevHash': 'पिछला ब्लॉक हैश',
     'drawer.currHash': 'वर्तमान ब्लॉक हैश',
     'drawer.preImage': 'कैनोनिकल प्री-इमेज',
+    'drawer.signature': 'डिवाइस हस्ताक्षर (ECDSA P-256)',
+    'drawer.pubKey': 'डिवाइस पब्लिक कुंजी (JWK)',
   },
 };
 
@@ -401,10 +489,14 @@ const state = {
   browserOnline: navigator.onLine,
   manualOffline: readManualOfflinePref(),
   isSubmitting: false,
+  queueForOnlineUpi: false,
+  lastBreachedTxnId: null,
   filter: 'ALL',
   search: '',
   selectedTxnId: null,
   copilotOpen: false,
+  verifyModalOpen: false,
+  lastVerifyResult: null,
   lastCopilotResult: null,
   lastCopilotAction: '',
   lastCopilotGoal: '',
@@ -448,10 +540,20 @@ const el = {
   receiptMessage: document.getElementById('receipt-message'),
   receiptHash: document.getElementById('receipt-hash'),
 
+  rbiPolicyAlert: document.getElementById('rbi-policy-alert'),
+  rbiPolicyMessage: document.getElementById('rbi-policy-message'),
+  policySwitchCashBtn: document.getElementById('policy-switch-cash-btn'),
+  policyQueueOnlineBtn: document.getElementById('policy-queue-online-btn'),
+  policyCapValue: document.getElementById('policy-cap-value'),
+  policyCapBarWrap: document.getElementById('policy-cap-bar-wrap'),
+  policyCapFill: document.getElementById('policy-cap-fill'),
+  policyDailyValue: document.getElementById('policy-daily-value'),
+
   ledgerRowCount: document.getElementById('ledger-row-count'),
   exportJsonBtn: document.getElementById('export-json-btn'),
   importJsonBtn: document.getElementById('import-json-btn'),
   importJsonInput: document.getElementById('import-json-input'),
+  verifyReceiptBtn: document.getElementById('verify-receipt-btn'),
   printPassbookBtn: document.getElementById('print-passbook-btn'),
   ledgerTbody: document.getElementById('ledger-tbody'),
   ledgerSearch: document.getElementById('ledger-search'),
@@ -506,6 +608,14 @@ const el = {
   copilotInput: document.getElementById('copilot-input'),
   copilotMicBtn: document.getElementById('copilot-mic-btn'),
   copilotOutput: document.getElementById('copilot-output'),
+
+  verifyModalBackdrop: document.getElementById('verify-modal-backdrop'),
+  verifyModal: document.getElementById('verify-modal'),
+  verifyModalCloseBtn: document.getElementById('verify-modal-close-btn'),
+  verifyReceiptForm: document.getElementById('verify-receipt-form'),
+  verifyReceiptInput: document.getElementById('verify-receipt-input'),
+  verifyReceiptClearBtn: document.getElementById('verify-receipt-clear-btn'),
+  verifyReceiptResult: document.getElementById('verify-receipt-result'),
 };
 
 function isEffectivelyOnline() {
@@ -644,6 +754,8 @@ function applyI18n() {
   }
 
   setPwaStatus(state.pwaStatusKey, state.pwaStatusTone);
+  renderPolicyMeter();
+  evaluateFormPolicyAlert();
 }
 
 function renderNetworkStatus() {
@@ -805,7 +917,7 @@ function renderLedgerTable() {
 
     const tdRef = document.createElement('td');
     tdRef.className = 'col-ref mono cell-meta';
-    tdRef.textContent = `${txn.rail} · ${txn.reference}`;
+    tdRef.textContent = `${txn.rail} · ${txn.reference}${txn.policyTag === 'QUEUE_FOR_ONLINE_UPI' ? ' · [QUEUE_FOR_ONLINE_UPI]' : ''}`;
 
     const tdStatus = document.createElement('td');
     tdStatus.className = 'col-status';
@@ -888,7 +1000,7 @@ function renderSyncQueue() {
     meta.className = 'queue-item__meta';
     const leftText = document.createElement('span');
     leftText.className = 'mono';
-    leftText.textContent = `${item.rail} · ${formatINR(item.amount)}`;
+    leftText.textContent = `${item.rail} · ${formatINR(item.amount)}${item.policyTag === 'QUEUE_FOR_ONLINE_UPI' ? ' · [ONLINE UPI]' : ''}`;
     const hashChip = document.createElement('span');
     hashChip.className = 'hash-chip mono';
     hashChip.textContent = item.shortHash;
@@ -1107,16 +1219,43 @@ async function openInspector(txnId) {
     txn.timestamp
   );
   const expectedPrev = txnIndex === 0 ? GENESIS_HASH : state.txns[txnIndex - 1].hash;
-  const blockValid = recomputed === txn.hash && txn.previousHash === expectedPrev;
+  const hasSignature = Boolean(txn.signatureB64 || txn.devicePubKeyJwk);
+  const sigOk =
+    Boolean(txn.signatureB64 && txn.devicePubKeyJwk) &&
+    (await verifyHashSignature(txn.hash, txn.signatureB64, txn.devicePubKeyJwk));
+  const blockValid =
+    recomputed === txn.hash && txn.previousHash === expectedPrev && (!hasSignature || sigOk);
 
+  const badgeCluster = document.createElement('div');
+  badgeCluster.className = 'panel__actions';
+  const sigBadge = createStatusBadge(
+    !hasSignature
+      ? t('status.unsigned')
+      : sigOk
+        ? t('status.signedP256')
+        : t('status.sigInvalid'),
+    !hasSignature ? 'muted' : sigOk ? 'emerald' : 'amber'
+  );
   const chainBadge = createStatusBadge(blockValid ? t('status.valid') : t('status.mismatch'), blockValid ? 'emerald' : 'amber');
-  const chainSec = buildDrawerSection(t('drawer.chain'), chainBadge);
+  badgeCluster.append(sigBadge, chainBadge);
+
+  const chainSec = buildDrawerSection(t('drawer.chain'), badgeCluster);
   const preImage = `${txn.previousHash}|${buildCanonicalPayload(txn)}|${txn.timestamp}`;
   chainSec.body.append(
     createHashBlock(t('drawer.prevHash'), txn.previousHash),
     createHashBlock(t('drawer.currHash'), txn.hash),
     createHashBlock(t('drawer.preImage'), preImage)
   );
+
+  if (hasSignature) {
+    chainSec.body.append(
+      createHashBlock(t('drawer.signature'), txn.signatureB64 || '--'),
+      createHashBlock(
+        t('drawer.pubKey'),
+        txn.devicePubKeyJwk ? JSON.stringify(txn.devicePubKeyJwk) : '--'
+      )
+    );
+  }
 
   const backupAmount =
     tamperBackups.get(txn.id) ??
@@ -1125,6 +1264,25 @@ async function openInspector(txnId) {
 
   const tamperActions = document.createElement('div');
   tamperActions.className = 'queue-item__actions';
+
+  const copyReceiptBtn = document.createElement('button');
+  copyReceiptBtn.type = 'button';
+  copyReceiptBtn.id = 'drawer-copy-receipt-btn';
+  copyReceiptBtn.className = 'btn btn--sm btn--emerald';
+  copyReceiptBtn.textContent = t('btn.copyReceipt');
+  copyReceiptBtn.disabled = !(txn.signatureB64 && txn.devicePubKeyJwk);
+  copyReceiptBtn.addEventListener('click', () => {
+    void runSafely('Copy signed receipt', async () => {
+      const token = buildSignedReceiptToken(txn);
+      await copyTextWithFallback(token);
+      copyReceiptBtn.textContent = t('btn.receiptCopied');
+      showBannerKey('banner.receiptCopied', { id: txn.id }, txn.shortHash, 'emerald');
+      setTimeout(() => {
+        copyReceiptBtn.textContent = t('btn.copyReceipt');
+      }, 1500);
+    });
+  });
+
   const tamperBtn = document.createElement('button');
   tamperBtn.type = 'button';
   tamperBtn.id = 'drawer-tamper-btn';
@@ -1145,7 +1303,7 @@ async function openInspector(txnId) {
       }
     });
   });
-  tamperActions.appendChild(tamperBtn);
+  tamperActions.append(copyReceiptBtn, tamperBtn);
   chainSec.body.appendChild(tamperActions);
 
   el.drawerBody.appendChild(chainSec.section);
@@ -1442,6 +1600,7 @@ function renderCopilotResult(result) {
             amount: approval.amount,
             rail: approval.rail,
             reference: approval.reference,
+            createdOffline: !online,
           });
           if (online) {
             const syncResult = await flushSyncQueue();
@@ -1506,6 +1665,7 @@ function applyParsedToEntryForm(parsed) {
   el.refInput.value = parsed.reference || '';
 
   closeCopilotDrawer();
+  evaluateFormPolicyAlert();
   showBannerKey('copilot.filledBanner', {}, '', 'emerald');
   if (!parsed.borrowerName) {
     el.borrowerInput.focus();
@@ -1673,9 +1833,11 @@ async function refreshAllState() {
 
   renderNetworkStatus();
   renderTelemetry();
+  renderPolicyMeter();
   renderLedgerTable();
   renderSyncQueue();
   renderMerchants();
+  evaluateFormPolicyAlert();
 
   if (state.selectedTxnId) {
     const stillExists = state.txns.some((t) => t.id === state.selectedTxnId);
@@ -1691,6 +1853,7 @@ function toggleOfflineMode() {
   state.manualOffline = !state.manualOffline;
   writeManualOfflinePref(state.manualOffline);
   renderNetworkStatus();
+  evaluateFormPolicyAlert();
   if (isEffectivelyOnline()) {
     void runSafely('Reconnect sync', () => handleSyncNow({ silentIfEmpty: true }));
   } else {
@@ -1758,13 +1921,26 @@ async function handleFormSubmit(event) {
   state.isSubmitting = true;
   try {
     const online = isEffectivelyOnline();
+    const policyTag =
+      !online && rail === 'UPI' && state.queueForOnlineUpi ? 'QUEUE_FOR_ONLINE_UPI' : null;
+    const preCheck = evaluateOfflineUpiPolicy(
+      state.txns,
+      { amount, rail, policyTag },
+      !online
+    );
+
     const { txn } = await recordTransaction({
       borrowerName,
       type: txType,
       amount,
       rail,
       reference,
+      createdOffline: !online,
+      policyTag,
     });
+
+    state.queueForOnlineUpi = false;
+    state.lastBreachedTxnId = !online && rail === 'UPI' && preCheck.hasBreach ? txn.id : null;
 
     if (online) {
       const syncResult = await flushSyncQueue();
@@ -1787,6 +1963,7 @@ async function handleFormSubmit(event) {
 
     el.amountInput.value = '';
     el.refInput.value = '';
+    evaluateFormPolicyAlert();
     el.borrowerInput.focus();
   } finally {
     state.isSubmitting = false;
@@ -1796,6 +1973,42 @@ async function handleFormSubmit(event) {
 function bindEvents() {
   el.entryForm.addEventListener('submit', (e) => {
     void runSafely('Record transaction', () => handleFormSubmit(e));
+  });
+
+  el.amountInput.addEventListener('input', () => {
+    state.lastBreachedTxnId = null;
+    evaluateFormPolicyAlert();
+  });
+
+  el.railSelect.addEventListener('change', () => {
+    state.lastBreachedTxnId = null;
+    if (el.railSelect.value !== 'UPI') {
+      state.queueForOnlineUpi = false;
+    }
+    evaluateFormPolicyAlert();
+  });
+
+  el.policySwitchCashBtn?.addEventListener('click', () => {
+    el.railSelect.value = 'CASH';
+    state.queueForOnlineUpi = false;
+    state.lastBreachedTxnId = null;
+    evaluateFormPolicyAlert();
+    showBannerKey('policy.railSwitchedCash', {}, '', 'emerald');
+  });
+
+  el.policyQueueOnlineBtn?.addEventListener('click', () => {
+    if (state.lastBreachedTxnId) {
+      const targetId = state.lastBreachedTxnId;
+      void runSafely('Queue for Online UPI', async () => {
+        await markTransactionQueueForOnlineUpi(targetId);
+        state.lastBreachedTxnId = null;
+        await refreshAllState();
+        showBannerKey('policy.bannerQueuedOnline', { id: targetId }, '', 'emerald');
+      });
+      return;
+    }
+    state.queueForOnlineUpi = !state.queueForOnlineUpi;
+    evaluateFormPolicyAlert();
   });
 
   el.toggleOfflineBtn.addEventListener('click', toggleOfflineMode);
@@ -1901,6 +2114,29 @@ function bindEvents() {
     window.print();
   });
 
+  el.verifyReceiptBtn?.addEventListener('click', openVerifyModal);
+  el.verifyModalCloseBtn?.addEventListener('click', closeVerifyModal);
+  el.verifyModalBackdrop?.addEventListener('click', closeVerifyModal);
+
+  el.verifyReceiptClearBtn?.addEventListener('click', () => {
+    if (el.verifyReceiptInput) el.verifyReceiptInput.value = '';
+    state.lastVerifyResult = null;
+    if (el.verifyReceiptResult) {
+      el.verifyReceiptResult.hidden = true;
+      el.verifyReceiptResult.replaceChildren();
+    }
+    el.verifyReceiptInput?.focus();
+  });
+
+  el.verifyReceiptForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void runSafely('Verify receipt token', async () => {
+      const result = await verifySignedReceiptToken(el.verifyReceiptInput?.value || '');
+      state.lastVerifyResult = result;
+      renderVerifyResult(result);
+    });
+  });
+
   let resetConfirmTimer = null;
   function hideResetConfirm() {
     if (resetConfirmTimer) {
@@ -1924,6 +2160,8 @@ function bindEvents() {
     void runSafely('Reset demo data', async () => {
       await resetDemoLedger();
       tamperBackups.clear();
+      state.queueForOnlineUpi = false;
+      state.lastBreachedTxnId = null;
       state.filter = 'ALL';
       state.search = '';
       state.lastCopilotResult = null;
@@ -1953,6 +2191,9 @@ function bindEvents() {
       renderMerchants();
       if (state.selectedTxnId) {
         void runSafely('Refresh inspector', () => openInspector(state.selectedTxnId));
+      }
+      if (state.lastVerifyResult) {
+        renderVerifyResult(state.lastVerifyResult);
       }
       if (state.copilotOpen) {
         renderCopilotStatus();
@@ -2071,6 +2312,11 @@ function bindEvents() {
   // Keyboard shortcuts: A (Copilot), N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (state.verifyModalOpen) {
+        event.preventDefault();
+        closeVerifyModal();
+        return;
+      }
       if (state.copilotOpen) {
         event.preventDefault();
         closeCopilotDrawer();
@@ -2118,6 +2364,178 @@ function bindEvents() {
       toggleOfflineMode();
     }
   });
+}
+
+function openVerifyModal() {
+  if (!el.verifyModal || !el.verifyModalBackdrop) return;
+  if (state.selectedTxnId) closeInspector();
+  if (state.copilotOpen) closeCopilotDrawer();
+  state.verifyModalOpen = true;
+  if (state.lastVerifyResult) {
+    renderVerifyResult(state.lastVerifyResult);
+  }
+  el.verifyModalBackdrop.hidden = false;
+  el.verifyModal.hidden = false;
+  document.body.classList.add('drawer-open');
+  el.verifyReceiptInput?.focus();
+}
+
+function closeVerifyModal() {
+  if (!state.verifyModalOpen || !el.verifyModal || !el.verifyModalBackdrop) return;
+  if (document.activeElement instanceof HTMLElement && el.verifyModal.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  state.verifyModalOpen = false;
+  el.verifyModal.hidden = true;
+  el.verifyModalBackdrop.hidden = true;
+  if (!state.selectedTxnId && !state.copilotOpen) {
+    document.body.classList.remove('drawer-open');
+  }
+}
+
+function renderVerifyResult(result) {
+  if (!el.verifyReceiptResult) return;
+  el.verifyReceiptResult.replaceChildren();
+  el.verifyReceiptResult.hidden = false;
+  el.verifyReceiptResult.className = `verify-result ${result.valid ? 'verify-result--emerald' : 'verify-result--amber'}`;
+
+  const head = document.createElement('div');
+  head.className = 'verify-result__head';
+  head.appendChild(
+    createStatusBadge(
+      result.valid ? t('status.authenticSig') : t('status.forgedSig'),
+      result.valid ? 'emerald' : 'amber'
+    )
+  );
+  if (result.receipt?.payload?.id) {
+    const idChip = document.createElement('code');
+    idChip.className = 'hash-chip mono';
+    idChip.textContent = result.receipt.payload.id;
+    head.appendChild(idChip);
+  }
+  el.verifyReceiptResult.appendChild(head);
+
+  let reasonKey = 'modal.verifyMalformed';
+  if (result.valid) reasonKey = 'modal.verifyValidReason';
+  else if (result.reason === 'EMPTY_TOKEN') reasonKey = 'modal.verifyEmpty';
+  else if (result.reason === 'PAYLOAD_HASH_MISMATCH') reasonKey = 'modal.verifyHashMismatch';
+  else if (result.reason === 'ECDSA_SIGNATURE_INVALID') reasonKey = 'modal.verifySigInvalid';
+
+  const reasonEl = document.createElement('p');
+  reasonEl.className = 'verify-result__reason';
+  reasonEl.textContent = t(reasonKey);
+  el.verifyReceiptResult.appendChild(reasonEl);
+
+  if (result.receipt?.payload) {
+    const p = result.receipt.payload;
+    el.verifyReceiptResult.append(
+      createKvRow(t('modal.verifyAlg'), 'ECDSA-P256-SHA256', true),
+      createKvRow(t('modal.verifyHashCheck'), result.hashMatch ? t('modal.pass') : t('modal.fail'), true),
+      createKvRow(t('modal.verifySigCheck'), result.sigOk ? t('modal.pass') : t('modal.fail'), true),
+      createKvRow(t('drawer.borrower'), `${p.borrowerName || '--'} (${p.khataCode || '--'})`),
+      createKvRow(t('drawer.amount'), `${p.type === 'REPAYMENT' ? '+' : '-'} ${formatINR(p.amount)}`, true),
+      createKvRow(t('drawer.railRef'), `${p.rail} · ${p.reference || '--'}`, true),
+      createKvRow(t('drawer.currHash'), String(result.receipt.hash || '').slice(0, 24), true)
+    );
+  }
+}
+
+async function copyTextWithFallback(text) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  textarea.remove();
+}
+
+function formatPolicyReasons(breaches) {
+  return breaches
+    .map((code) => {
+      if (code === 'PER_TXN_CAP') return t('policy.perTxnBreach');
+      if (code === 'PENDING_EXPOSURE_CAP') return t('policy.pendingBreach');
+      return t('policy.dailyBreach');
+    })
+    .join(' · ');
+}
+
+function renderPolicyMeter() {
+  if (!el.policyCapValue || !el.policyCapFill || !el.policyCapBarWrap || !el.policyDailyValue) return;
+  const policy = evaluateOfflineUpiPolicy(state.txns, {}, true);
+  const pct = Math.min(100, Math.round((policy.pendingExposure / RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX) * 100));
+
+  el.policyCapValue.textContent = `${formatINR(policy.pendingExposure)} / ₹2,000`;
+  el.policyCapFill.style.width = `${pct}%`;
+  el.policyCapFill.className = `policy-meter__fill${policy.pendingExposure >= RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX || policy.hasBreach ? ' policy-meter__fill--amber' : ''}`;
+  el.policyCapBarWrap.setAttribute('aria-valuenow', String(Math.round(policy.pendingExposure)));
+  el.policyDailyValue.textContent = `${t('policy.dailyPrefix')} ${formatINR(policy.dailyOfflineTotal)} / ₹4,000`;
+}
+
+function evaluateFormPolicyAlert() {
+  if (!el.rbiPolicyAlert || !el.rbiPolicyMessage || !el.policyQueueOnlineBtn) return;
+
+  const offline = !isEffectivelyOnline();
+  const rail = el.railSelect?.value === 'UPI' ? 'UPI' : 'CASH';
+  const amount = Number(el.amountInput?.value || 0);
+
+  if (offline && rail === 'UPI' && Number.isFinite(amount) && amount > 0) {
+    const check = evaluateOfflineUpiPolicy(
+      state.txns,
+      { amount, rail, policyTag: null },
+      true
+    );
+
+    if (check.hasBreach || state.queueForOnlineUpi) {
+      el.rbiPolicyAlert.hidden = false;
+      el.rbiPolicyMessage.textContent = state.queueForOnlineUpi
+        ? t('policy.armedDetail')
+        : t('policy.alertDetail', {
+            amount: formatINR(amount),
+            reasons: formatPolicyReasons(check.breaches),
+          });
+      el.policyQueueOnlineBtn.textContent = state.queueForOnlineUpi
+        ? t('policy.queuedMarked')
+        : t('policy.queueOnline');
+      el.policyQueueOnlineBtn.setAttribute('aria-pressed', String(state.queueForOnlineUpi));
+      return;
+    }
+  }
+
+  if (state.lastBreachedTxnId) {
+    const txn = state.txns.find((item) => item.id === state.lastBreachedTxnId);
+    if (txn && txn.rail === 'UPI' && txn.policyTag !== 'QUEUE_FOR_ONLINE_UPI') {
+      const check = evaluateOfflineUpiPolicy(
+        state.txns.filter((item) => item.id !== txn.id),
+        { amount: txn.amount, rail: 'UPI', policyTag: null },
+        true
+      );
+      if (check.hasBreach) {
+        el.rbiPolicyAlert.hidden = false;
+        el.rbiPolicyMessage.textContent = t('policy.postSubmitDetail', {
+          id: txn.id,
+          amount: formatINR(txn.amount),
+          reasons: formatPolicyReasons(check.breaches),
+        });
+        el.policyQueueOnlineBtn.textContent = t('policy.queueOnline');
+        el.policyQueueOnlineBtn.setAttribute('aria-pressed', 'false');
+        return;
+      }
+    }
+    state.lastBreachedTxnId = null;
+  }
+
+  el.rbiPolicyAlert.hidden = true;
 }
 
 function setPwaStatus(statusKey, tone) {

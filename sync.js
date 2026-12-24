@@ -12,18 +12,28 @@
 import {
   clearAllStores,
   commitLedgerTransaction,
+  getDeviceKeyRecord,
   listLedgerEntries,
   listMerchants,
   listSyncQueue,
   normalizeMerchantId,
+  putDeviceKeyRecord,
   replaceLedgerSnapshot,
   setTransactionTamperAmount,
   updateQueueAndTransaction,
+  updateTransactionPolicyTag,
 } from './db.js';
 
 export const GENESIS_HASH = '0'.repeat(64);
+export const DEVICE_KEY_ID = 'primary';
+export const RBI_OFFLINE_POLICY = {
+  PER_TXN_MAX: 500,
+  PENDING_EXPOSURE_MAX: 2000,
+  DAILY_CAP_MAX: 4000,
+};
 
 let engineQueue = Promise.resolve();
+let deviceKeyPromise = null;
 
 /**
  * Serialize ledger writes and sync flushes so sequence numbers (`seq`) and
@@ -53,6 +63,156 @@ function bufferToHex(buffer) {
     hex += bytes[i].toString(16).padStart(2, '0');
   }
   return hex;
+}
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  const normalized = String(b64 || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function encodeUtf8Base64(text) {
+  return bytesToBase64(new TextEncoder().encode(text));
+}
+
+function decodeUtf8Base64(b64) {
+  return new TextDecoder().decode(base64ToBytes(b64));
+}
+
+/**
+ * Ensure a persistent, non-extractable ECDSA P-256 device keypair exists in `device_keys`.
+ * @returns {Promise<{ id: string, algorithm: string, privateKey: CryptoKey, publicKey: CryptoKey, publicKeyJwk: JsonWebKey, createdAt: string }>}
+ */
+export async function ensureDeviceKeypair() {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('Web Crypto API (crypto.subtle) is required for ECDSA P-256 device signing.');
+  }
+
+  if (!deviceKeyPromise) {
+    deviceKeyPromise = (async () => {
+      const existing = await getDeviceKeyRecord(DEVICE_KEY_ID);
+      if (existing?.privateKey && existing?.publicKeyJwk?.kty === 'EC') {
+        return existing;
+      }
+
+      const keyPair = await globalThis.crypto.subtle.generateKey(
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false,
+        ['sign', 'verify']
+      );
+
+      const exportedJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+      const publicKeyJwk = {
+        kty: exportedJwk.kty,
+        crv: exportedJwk.crv,
+        x: exportedJwk.x,
+        y: exportedJwk.y,
+        ext: true,
+        key_ops: ['verify'],
+      };
+
+      const record = {
+        id: DEVICE_KEY_ID,
+        algorithm: 'ECDSA-P256',
+        privateKey: keyPair.privateKey,
+        publicKey: keyPair.publicKey,
+        publicKeyJwk,
+        createdAt: new Date().toISOString(),
+      };
+
+      await putDeviceKeyRecord(record);
+      return record;
+    })().catch((err) => {
+      deviceKeyPromise = null;
+      throw err;
+    });
+  }
+
+  return deviceKeyPromise;
+}
+
+/**
+ * Sign a transaction's SHA-256 hash using the device's ECDSA P-256 private key.
+ * @param {string} hashHex
+ * @param {CryptoKey} privateKey
+ * @returns {Promise<string>}
+ */
+export async function signHashWithDeviceKey(hashHex, privateKey) {
+  const encoded = new TextEncoder().encode(String(hashHex));
+  const signature = await globalThis.crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    encoded
+  );
+  return bytesToBase64(new Uint8Array(signature));
+}
+
+/**
+ * Verify an ECDSA P-256 signature over a transaction hash against a public JWK.
+ * @param {string} hashHex
+ * @param {string} signatureB64
+ * @param {JsonWebKey} publicKeyJwk
+ * @returns {Promise<boolean>}
+ */
+export async function verifyHashSignature(hashHex, signatureB64, publicKeyJwk) {
+  try {
+    if (
+      !globalThis.crypto?.subtle ||
+      typeof hashHex !== 'string' ||
+      !hashHex ||
+      typeof signatureB64 !== 'string' ||
+      !signatureB64 ||
+      !publicKeyJwk ||
+      publicKeyJwk.kty !== 'EC' ||
+      publicKeyJwk.crv !== 'P-256' ||
+      typeof publicKeyJwk.x !== 'string' ||
+      typeof publicKeyJwk.y !== 'string'
+    ) {
+      return false;
+    }
+
+    const importJwk = {
+      kty: 'EC',
+      crv: 'P-256',
+      x: publicKeyJwk.x,
+      y: publicKeyJwk.y,
+      ext: true,
+    };
+
+    const publicKey = await globalThis.crypto.subtle.importKey(
+      'jwk',
+      importJwk,
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify']
+    );
+
+    const sigBytes = base64ToBytes(signatureB64);
+    const dataBytes = new TextEncoder().encode(hashHex);
+
+    return await globalThis.crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      publicKey,
+      sigBytes,
+      dataBytes
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -105,24 +265,29 @@ export async function verifyHashChain(txns) {
     return {
       valid: true,
       verifiedCount: 0,
+      signedCount: 0,
       totalCount: 0,
       brokenAtSeq: null,
       brokenAtId: null,
+      reason: null,
       headHash: GENESIS_HASH,
     };
   }
 
   let expectedPrevHash = GENESIS_HASH;
   let verifiedCount = 0;
+  let signedCount = 0;
 
   for (const txn of txns) {
     if (txn.previousHash !== expectedPrevHash) {
       return {
         valid: false,
         verifiedCount,
+        signedCount,
         totalCount: txns.length,
         brokenAtSeq: txn.seq,
         brokenAtId: txn.id,
+        reason: 'PREVIOUS_HASH_MISMATCH',
         headHash: txns[txns.length - 1].hash,
       };
     }
@@ -145,11 +310,32 @@ export async function verifyHashChain(txns) {
       return {
         valid: false,
         verifiedCount,
+        signedCount,
         totalCount: txns.length,
         brokenAtSeq: txn.seq,
         brokenAtId: txn.id,
+        reason: 'HASH_MISMATCH',
         headHash: txns[txns.length - 1].hash,
       };
+    }
+
+    if (txn.signatureB64 || txn.devicePubKeyJwk) {
+      const sigValid =
+        Boolean(txn.signatureB64 && txn.devicePubKeyJwk) &&
+        (await verifyHashSignature(txn.hash, txn.signatureB64, txn.devicePubKeyJwk));
+      if (!sigValid) {
+        return {
+          valid: false,
+          verifiedCount,
+          signedCount,
+          totalCount: txns.length,
+          brokenAtSeq: txn.seq,
+          brokenAtId: txn.id,
+          reason: 'SIGNATURE_INVALID',
+          headHash: txns[txns.length - 1].hash,
+        };
+      }
+      signedCount += 1;
     }
 
     expectedPrevHash = txn.hash;
@@ -159,9 +345,11 @@ export async function verifyHashChain(txns) {
   return {
     valid: true,
     verifiedCount,
+    signedCount,
     totalCount: txns.length,
     brokenAtSeq: null,
     brokenAtId: null,
+    reason: null,
     headHash: expectedPrevHash,
   };
 }
@@ -194,6 +382,7 @@ export function recordTransaction(input) {
       (input.reference || '').trim() ||
       (input.rail === 'UPI' ? `UTR${String(410000 + nextSeq)}` : `VCH-${String(nextSeq).padStart(3, '0')}`);
 
+    const deviceKey = await ensureDeviceKeypair();
     const hash = await computeEntryHash(
       {
         seq: nextSeq,
@@ -207,6 +396,7 @@ export function recordTransaction(input) {
       previousHash,
       timestamp
     );
+    const signatureB64 = await signHashWithDeviceKey(hash, deviceKey.privateKey);
 
     return commitLedgerTransaction({
       id,
@@ -219,11 +409,121 @@ export function recordTransaction(input) {
       timestamp,
       previousHash,
       hash,
+      devicePubKeyJwk: deviceKey.publicKeyJwk,
+      signatureB64,
+      createdOffline: Boolean(input.createdOffline),
+      policyTag: input.policyTag || null,
       syncStatus: 'PENDING_SYNC',
       originNode: input.originNode || 'UP-BLK-04',
       enqueueSync: true,
     });
   });
+}
+
+function isSameLocalDay(isoTimestamp, referenceDate = new Date()) {
+  const dt = new Date(isoTimestamp);
+  if (Number.isNaN(dt.getTime())) return false;
+  return (
+    dt.getFullYear() === referenceDate.getFullYear() &&
+    dt.getMonth() === referenceDate.getMonth() &&
+    dt.getDate() === referenceDate.getDate()
+  );
+}
+
+/**
+ * Evaluate RBI Offline Digital Payment (UPI Lite X) limits across the current
+ * ledger and an optional pending candidate entry:
+ *  - ₹500 max per offline UPI transaction
+ *  - ₹2,000 max pending offline UPI exposure
+ *  - ₹4,000 daily offline UPI cap
+ *
+ * @param {Array<Record<string, any>>} txns
+ * @param {{ amount?: number, rail?: string, policyTag?: string | null }} [candidate]
+ * @param {boolean} [isOffline]
+ */
+export function evaluateOfflineUpiPolicy(txns = [], candidate = {}, isOffline = true) {
+  const now = new Date();
+  let pendingExposure = 0;
+  let dailyOfflineTotal = 0;
+  const perTxnViolations = [];
+
+  for (const txn of txns) {
+    if (!txn || txn.syncStatus === 'VOIDED') continue;
+    if (txn.rail !== 'UPI') continue;
+    if (txn.policyTag === 'QUEUE_FOR_ONLINE_UPI') continue;
+
+    const amt = Number(txn.amount || 0);
+    const isPendingOffline = txn.syncStatus === 'PENDING_SYNC' || txn.syncStatus === 'CONFLICT';
+    const isOfflineOrigin = Boolean(txn.createdOffline) || isPendingOffline;
+
+    if (isPendingOffline) {
+      pendingExposure += amt;
+    }
+    if (isOfflineOrigin && isSameLocalDay(txn.timestamp, now)) {
+      dailyOfflineTotal += amt;
+    }
+    if (isOfflineOrigin && amt > RBI_OFFLINE_POLICY.PER_TXN_MAX) {
+      perTxnViolations.push({
+        txnId: txn.id,
+        borrowerName: txn.borrowerName,
+        amount: Number(amt.toFixed(2)),
+      });
+    }
+  }
+
+  pendingExposure = Number(pendingExposure.toFixed(2));
+  dailyOfflineTotal = Number(dailyOfflineTotal.toFixed(2));
+
+  const candAmount = Number(candidate?.amount || 0);
+  const candActive =
+    Boolean(isOffline) &&
+    candidate?.rail === 'UPI' &&
+    candidate?.policyTag !== 'QUEUE_FOR_ONLINE_UPI' &&
+    Number.isFinite(candAmount) &&
+    candAmount > 0;
+
+  const projectedPending = Number((pendingExposure + (candActive ? candAmount : 0)).toFixed(2));
+  const projectedDaily = Number((dailyOfflineTotal + (candActive ? candAmount : 0)).toFixed(2));
+
+  const breaches = [];
+  if (candActive) {
+    if (candAmount > RBI_OFFLINE_POLICY.PER_TXN_MAX) breaches.push('PER_TXN_CAP');
+    if (projectedPending > RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX) {
+      breaches.push('PENDING_EXPOSURE_CAP');
+    }
+    if (projectedDaily > RBI_OFFLINE_POLICY.DAILY_CAP_MAX) breaches.push('DAILY_CAP');
+  } else {
+    if (perTxnViolations.length > 0) breaches.push('PER_TXN_CAP');
+    if (pendingExposure > RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX) {
+      breaches.push('PENDING_EXPOSURE_CAP');
+    }
+    if (dailyOfflineTotal > RBI_OFFLINE_POLICY.DAILY_CAP_MAX) breaches.push('DAILY_CAP');
+  }
+
+  return {
+    limits: RBI_OFFLINE_POLICY,
+    isOffline: Boolean(isOffline),
+    pendingExposure,
+    dailyOfflineTotal,
+    projectedPending,
+    projectedDaily,
+    perTxnViolations,
+    breaches,
+    hasBreach: breaches.length > 0,
+    txChips: perTxnViolations
+      .slice(0, 6)
+      .map((v) => ({ txnId: v.txnId, borrowerName: v.borrowerName })),
+  };
+}
+
+/**
+ * Mark an existing transaction as `QUEUE_FOR_ONLINE_UPI` so it is excluded from
+ * offline UPI Lite X exposure until online settlement.
+ * @param {string} txnId
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export function markTransactionQueueForOnlineUpi(txnId) {
+  return withEngineLock(() => updateTransactionPolicyTag(txnId, 'QUEUE_FOR_ONLINE_UPI'));
 }
 
 async function writeInitialSeedRecords() {
@@ -257,6 +557,7 @@ async function writeInitialSeedRecords() {
     },
   ];
 
+  const deviceKey = await ensureDeviceKeypair();
   let prevHash = GENESIS_HASH;
   let seq = 1;
 
@@ -276,6 +577,7 @@ async function writeInitialSeedRecords() {
       prevHash,
       item.timestamp
     );
+    const signatureB64 = await signHashWithDeviceKey(hash, deviceKey.privateKey);
 
     await commitLedgerTransaction({
       id,
@@ -288,6 +590,8 @@ async function writeInitialSeedRecords() {
       timestamp: item.timestamp,
       previousHash: prevHash,
       hash,
+      devicePubKeyJwk: deviceKey.publicKeyJwk,
+      signatureB64,
       syncStatus: item.syncStatus,
       enqueueSync: item.syncStatus === 'PENDING_SYNC',
     });
@@ -298,12 +602,13 @@ async function writeInitialSeedRecords() {
 }
 
 /**
- * Seed initial baseline records on first run so the ledger starts with a valid
- * verifiable SHA-256 chain in IndexedDB.
+ * Seed initial baseline records and device signing keypair on first run so
+ * the ledger starts with a valid verifiable SHA-256 + ECDSA P-256 chain in IndexedDB.
  * @returns {Promise<void>}
  */
 export function ensureInitialSeed() {
   return withEngineLock(async () => {
+    await ensureDeviceKeypair();
     const existing = await listLedgerEntries();
     if (existing.length > 0) return;
     await writeInitialSeedRecords();
@@ -601,4 +906,142 @@ export async function importLedgerSnapshot(payload) {
     await replaceLedgerSnapshot(merchants, sortedTxns);
     return { importedCount: sortedTxns.length, headHash: chainCheck.headHash };
   });
+}
+
+/**
+ * Build a compact base64-encoded JSON proof containing payload, SHA-256 hash,
+ * ECDSA P-256 signature, and device public key JWK.
+ *
+ * @param {Record<string, any>} txn
+ * @returns {string}
+ */
+export function buildSignedReceiptToken(txn) {
+  const proof = {
+    v: 1,
+    alg: 'ECDSA-P256-SHA256',
+    payload: {
+      seq: txn.seq,
+      id: txn.id,
+      merchantId: txn.merchantId,
+      borrowerName: txn.borrowerName,
+      khataCode: txn.khataCode,
+      type: txn.type,
+      amount: Number(Number(txn.amount).toFixed(2)),
+      rail: txn.rail,
+      reference: txn.reference,
+      timestamp: txn.timestamp,
+      previousHash: txn.previousHash,
+    },
+    hash: txn.hash,
+    signatureB64: txn.signatureB64 || null,
+    devicePubKeyJwk: txn.devicePubKeyJwk || null,
+  };
+  return encodeUtf8Base64(JSON.stringify(proof));
+}
+
+/**
+ * Parse and offline-verify a pasted signed receipt token (base64 JSON or raw JSON).
+ * Checks both canonical SHA-256 payload digest match and ECDSA P-256 signature.
+ *
+ * @param {string} rawInput
+ * @returns {Promise<{ valid: boolean, hashMatch: boolean, sigOk: boolean, reason: string, receipt: Record<string, any> | null }>}
+ */
+export async function verifySignedReceiptToken(rawInput) {
+  const trimmed = String(rawInput || '').trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      hashMatch: false,
+      sigOk: false,
+      reason: 'EMPTY_TOKEN',
+      receipt: null,
+    };
+  }
+
+  let receipt = null;
+  try {
+    const jsonText = trimmed.startsWith('{') ? trimmed : decodeUtf8Base64(trimmed);
+    receipt = JSON.parse(jsonText);
+  } catch {
+    return {
+      valid: false,
+      hashMatch: false,
+      sigOk: false,
+      reason: 'MALFORMED_TOKEN',
+      receipt: null,
+    };
+  }
+
+  const p = receipt?.payload;
+  if (
+    !receipt ||
+    typeof receipt !== 'object' ||
+    !p ||
+    typeof p !== 'object' ||
+    typeof p.id !== 'string' ||
+    typeof p.seq !== 'number' ||
+    typeof p.merchantId !== 'string' ||
+    typeof p.type !== 'string' ||
+    typeof p.amount !== 'number' ||
+    !Number.isFinite(p.amount) ||
+    typeof p.rail !== 'string' ||
+    typeof p.timestamp !== 'string' ||
+    typeof p.previousHash !== 'string' ||
+    typeof receipt.hash !== 'string'
+  ) {
+    return {
+      valid: false,
+      hashMatch: false,
+      sigOk: false,
+      reason: 'INVALID_SCHEMA',
+      receipt: receipt && typeof receipt === 'object' ? receipt : null,
+    };
+  }
+
+  const expectedHash = await computeEntryHash(
+    {
+      seq: p.seq,
+      id: p.id,
+      merchantId: p.merchantId,
+      type: p.type,
+      amount: p.amount,
+      rail: p.rail,
+      reference: p.reference,
+    },
+    p.previousHash,
+    p.timestamp
+  );
+
+  const hashMatch = expectedHash === receipt.hash;
+  const sigOk =
+    Boolean(receipt.signatureB64 && receipt.devicePubKeyJwk) &&
+    (await verifyHashSignature(receipt.hash, receipt.signatureB64, receipt.devicePubKeyJwk));
+
+  if (!hashMatch) {
+    return {
+      valid: false,
+      hashMatch: false,
+      sigOk,
+      reason: 'PAYLOAD_HASH_MISMATCH',
+      receipt,
+    };
+  }
+
+  if (!sigOk) {
+    return {
+      valid: false,
+      hashMatch: true,
+      sigOk: false,
+      reason: 'ECDSA_SIGNATURE_INVALID',
+      receipt,
+    };
+  }
+
+  return {
+    valid: true,
+    hashMatch: true,
+    sigOk: true,
+    reason: 'VERIFIED',
+    receipt,
+  };
 }

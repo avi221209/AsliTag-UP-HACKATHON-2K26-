@@ -168,6 +168,21 @@
                 </div>
               </div>
 
+              <div id="rbi-policy-alert" class="policy-alert" role="status" aria-live="polite" hidden>
+                <div class="policy-alert__body">
+                  <strong class="mono" data-i18n="policy.alertTitle">RBI OFFLINE UPI POLICY</strong>
+                  <span id="rbi-policy-message"></span>
+                </div>
+                <div class="policy-alert__actions">
+                  <button id="policy-switch-cash-btn" type="button" class="btn btn--sm" data-i18n="policy.switchCash">
+                    Switch to CASH
+                  </button>
+                  <button id="policy-queue-online-btn" type="button" class="btn btn--sm" data-i18n="policy.queueOnline">
+                    Queue for Online UPI
+                  </button>
+                </div>
+              </div>
+
               <div id="receipt-banner" class="receipt-banner" role="status" aria-live="polite" hidden>
                 <span id="receipt-message"></span>
                 <code id="receipt-hash" class="hash-chip mono"></code>
@@ -184,6 +199,7 @@
               <span id="ledger-row-count" class="cell-meta mono">0 ENTRIES</span>
               <button id="export-json-btn" type="button" class="btn btn--sm" data-i18n="btn.exportJson">Export JSON</button>
               <button id="import-json-btn" type="button" class="btn btn--sm" data-i18n="btn.importJson">Import JSON</button>
+              <button id="verify-receipt-btn" type="button" class="btn btn--sm" data-i18n="btn.verifyReceipt">Verify Receipt</button>
               <button id="print-passbook-btn" type="button" class="btn btn--sm" data-i18n="btn.print">Print</button>
               <input id="import-json-input" type="file" accept=".json,application/json" hidden>
             </div>
@@ -264,6 +280,27 @@
                 <span class="status-dot" aria-hidden="true"></span>
                 <span>CLEAR</span>
               </span>
+            </div>
+          </div>
+          <div class="policy-meter" aria-label="RBI Offline UPI Exposure Cap">
+            <div class="policy-meter__row">
+              <span class="kv-label" data-i18n="policy.capLabel">Offline UPI Cap</span>
+              <span id="policy-cap-value" class="mono policy-meter__value">₹0.00 / ₹2,000</span>
+            </div>
+            <div
+              id="policy-cap-bar-wrap"
+              class="policy-meter__track"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="2000"
+              aria-valuenow="0"
+            >
+              <div id="policy-cap-fill" class="policy-meter__fill" style="width: 0%;"></div>
+            </div>
+            <div class="policy-meter__sub mono">
+              <span id="policy-daily-value">Daily ₹0.00 / ₹4,000</span>
+              <span>·</span>
+              <span data-i18n="policy.perTxnHint">Max ₹500/txn</span>
             </div>
           </div>
           <ul id="sync-queue-list" class="queue-list"></ul>
@@ -435,6 +472,48 @@
       <div id="copilot-output" class="copilot-output" aria-live="polite"></div>
     </div>
   </aside>
+
+  <!-- Offline ECDSA P-256 Signed Receipt Verifier Modal -->
+  <div id="verify-modal-backdrop" class="modal-backdrop" hidden></div>
+  <div
+    id="verify-modal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="verify-modal-title"
+    hidden
+  >
+    <header class="modal__header">
+      <h2 id="verify-modal-title" class="drawer__title" data-i18n="modal.verifyTitle">Verify Signed Receipt</h2>
+      <button id="verify-modal-close-btn" type="button" class="btn btn--sm" aria-label="Close receipt verifier">
+        <span data-i18n="btn.close">Close</span>
+        <kbd class="kbd-hint">Esc</kbd>
+      </button>
+    </header>
+    <form id="verify-receipt-form" class="modal__body" autocomplete="off">
+      <div class="field">
+        <label for="verify-receipt-input" class="field__label" data-i18n="modal.verifyLabel">
+          Paste Base64 signed receipt token (offline ECDSA P-256)
+        </label>
+        <textarea
+          id="verify-receipt-input"
+          rows="4"
+          class="field__control modal__textarea mono"
+          placeholder="eyJ2IjoxLCJhbGciOiJFQ0RTQS1QMjU2LVNIQTI1NiIs..."
+          data-i18n-placeholder="modal.verifyPlaceholder"
+        ></textarea>
+      </div>
+      <div class="queue-item__actions">
+        <button id="verify-receipt-submit-btn" type="submit" class="btn btn--sm btn--primary" data-i18n="btn.verifySignature">
+          Verify Signature
+        </button>
+        <button id="verify-receipt-clear-btn" type="button" class="btn btn--sm" data-i18n="btn.clear">
+          Clear
+        </button>
+      </div>
+      <div id="verify-receipt-result" class="verify-result" aria-live="polite" hidden></div>
+    </form>
+  </div>
 
   <script type="module" src="./app.js"></script>
 </body>

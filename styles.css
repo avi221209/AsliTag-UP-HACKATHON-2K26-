@@ -580,6 +580,94 @@ html[lang="hi"] .status-badge {
   color: var(--accent-amber);
 }
 
+.policy-alert {
+  padding: var(--space-3);
+  border: 1px solid var(--accent-amber-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-amber-bg);
+  color: var(--accent-amber);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.75rem;
+}
+
+.policy-alert[hidden] {
+  display: none;
+}
+
+.policy-alert__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.policy-alert__body strong {
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+}
+
+.policy-alert__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.policy-meter {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.policy-meter__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.policy-meter__value {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.policy-meter__track {
+  height: 8px;
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background-color: var(--bg-canvas);
+  overflow: hidden;
+}
+
+.policy-meter__fill {
+  height: 100%;
+  background-color: var(--accent-emerald);
+  transition: width var(--t-fast), background-color var(--t-fast);
+}
+
+.policy-meter__fill--amber {
+  background-color: var(--accent-amber);
+}
+
+.policy-meter__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.6875rem;
+  color: var(--ink-secondary);
+}
+
 .receipt-banner--emerald {
   background-color: var(--accent-emerald-bg);
   border-color: var(--accent-emerald-border);
@@ -1275,6 +1363,101 @@ html[lang="hi"] .status-badge {
   overflow-wrap: anywhere;
 }
 
+/* Flat Offline Receipt Verifier Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: var(--bg-scrim);
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 70;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal__header {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-hover);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.modal__body {
+  padding: var(--space-4);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.modal__textarea {
+  resize: vertical;
+  min-height: 88px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.verify-result {
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.verify-result[hidden] {
+  display: none;
+}
+
+.verify-result--emerald {
+  border-color: var(--accent-emerald-border);
+  background-color: var(--accent-emerald-bg);
+}
+
+.verify-result--amber {
+  border-color: var(--accent-amber-border);
+  background-color: var(--accent-amber-bg);
+}
+
+.verify-result__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.verify-result__reason {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--ink-primary);
+  overflow-wrap: anywhere;
+}
+
 /* ==========================================================================
    10. Responsive Breakpoints (375px Mobile -> 1280px+ Desktop)
    ========================================================================== */
@@ -1414,8 +1597,12 @@ html[lang="hi"] .status-badge {
   .sync-inspector,
   .drawer,
   .drawer-backdrop,
+  .modal,
+  .modal-backdrop,
   .kbd-hint,
-  .receipt-banner {
+  .receipt-banner,
+  .policy-alert,
+  .policy-meter {
     display: none !important;
   }
 

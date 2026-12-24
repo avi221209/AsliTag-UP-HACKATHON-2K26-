@@ -3,17 +3,19 @@
  *
  * Object Stores:
  *  - `merchants`:    Borrower / rural khata accounts with live outstanding balances.
- *  - `ledger_txns`:  Append-only, SHA-256 hash-chained micro-credit & repayment records.
+ *  - `ledger_txns`:  Append-only, SHA-256 hash-chained & ECDSA P-256 signed records.
  *  - `sync_queue`:   Outbound offline queue & detected conflicts awaiting resolution.
+ *  - `device_keys`:  Persistent non-extractable ECDSA P-256 device signing keypair.
  */
 
 export const DB_NAME = 'gramledger-v1';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
 export const STORES = {
   MERCHANTS: 'merchants',
   LEDGER_TXNS: 'ledger_txns',
   SYNC_QUEUE: 'sync_queue',
+  DEVICE_KEYS: 'device_keys',
 };
 
 let dbPromise = null;
@@ -77,6 +79,10 @@ export function openLedgerDB() {
         queueStore.createIndex('status', 'status', { unique: false });
         queueStore.createIndex('txnId', 'txnId', { unique: true });
         queueStore.createIndex('seq', 'seq', { unique: false });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.DEVICE_KEYS)) {
+        db.createObjectStore(STORES.DEVICE_KEYS, { keyPath: 'id' });
       }
     };
 
@@ -162,6 +168,31 @@ export async function listSyncQueue() {
 }
 
 /**
+ * Retrieve a persisted device keypair record from `device_keys`.
+ * @param {string} [keyId]
+ * @returns {Promise<Record<string, any> | undefined>}
+ */
+export async function getDeviceKeyRecord(keyId = 'primary') {
+  const db = await openLedgerDB();
+  const tx = db.transaction(STORES.DEVICE_KEYS, 'readonly');
+  const store = tx.objectStore(STORES.DEVICE_KEYS);
+  const [record] = await Promise.all([reqToPromise(store.get(keyId)), txDone(tx)]);
+  return record;
+}
+
+/**
+ * Persist a device keypair record in `device_keys`.
+ * @param {Record<string, any>} record
+ * @returns {Promise<void>}
+ */
+export async function putDeviceKeyRecord(record) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(STORES.DEVICE_KEYS, 'readwrite');
+  const store = tx.objectStore(STORES.DEVICE_KEYS);
+  await Promise.all([reqToPromise(store.put(record)), txDone(tx)]);
+}
+
+/**
  * Recompute merchant balance fields from all non-voided transactions.
  * @param {Record<string, any>} merchant
  * @param {Array<Record<string, any>>} merchantTxns
@@ -209,6 +240,10 @@ function recomputeMerchantRecord(merchant, merchantTxns) {
  * @param {string} params.hash
  * @param {'PENDING_SYNC'|'VERIFIED'|'CONFLICT'} params.syncStatus
  * @param {string} [params.originNode]
+ * @param {Record<string, any> | null} [params.devicePubKeyJwk]
+ * @param {string | null} [params.signatureB64]
+ * @param {boolean} [params.createdOffline]
+ * @param {string | null} [params.policyTag]
  * @param {boolean} [params.enqueueSync]
  * @param {string} [params.conflictReason]
  * @returns {Promise<{ txn: Record<string, any>, merchant: Record<string, any>, queueItem: Record<string, any> | null }>}
@@ -254,6 +289,10 @@ export async function commitLedgerTransaction(params) {
     previousHash: params.previousHash,
     hash: params.hash,
     shortHash: params.hash.slice(0, 8),
+    devicePubKeyJwk: params.devicePubKeyJwk || null,
+    signatureB64: params.signatureB64 || null,
+    createdOffline: Boolean(params.createdOffline),
+    policyTag: params.policyTag || null,
     syncStatus: params.syncStatus,
     originNode: params.originNode || 'UP-BLK-04',
     conflictReason: params.conflictReason || null,
@@ -281,6 +320,7 @@ export async function commitLedgerTransaction(params) {
       amount: txnRecord.amount,
       type: txnRecord.type,
       rail: txnRecord.rail,
+      policyTag: txnRecord.policyTag,
       status: params.syncStatus,
       conflictReason: params.conflictReason || null,
       createdAt: params.timestamp,
@@ -381,6 +421,38 @@ export async function setTransactionTamperAmount(txnId, nextAmount, backupOrigin
   }
 
   await reqToPromise(txnStore.put(updated));
+  await txDone(tx);
+  return updated;
+}
+
+/**
+ * Tag a transaction and its queue entry with an offline policy directive
+ * (e.g., `QUEUE_FOR_ONLINE_UPI`) without modifying hashed payload fields.
+ *
+ * @param {string} txnId
+ * @param {string | null} policyTag
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export async function updateTransactionPolicyTag(txnId, policyTag) {
+  const db = await openLedgerDB();
+  const tx = db.transaction([STORES.LEDGER_TXNS, STORES.SYNC_QUEUE], 'readwrite');
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+  const queueStore = tx.objectStore(STORES.SYNC_QUEUE);
+
+  const existing = await reqToPromise(txnStore.get(txnId));
+  if (!existing) {
+    await txDone(tx);
+    return null;
+  }
+
+  const updated = { ...existing, policyTag: policyTag || null };
+  await reqToPromise(txnStore.put(updated));
+
+  const qItem = await reqToPromise(queueStore.index('txnId').get(txnId));
+  if (qItem) {
+    await reqToPromise(queueStore.put({ ...qItem, policyTag: policyTag || null }));
+  }
+
   await txDone(tx);
   return updated;
 }
