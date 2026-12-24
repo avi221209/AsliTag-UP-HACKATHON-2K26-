@@ -1,6 +1,6 @@
 {
-  "name": "Aslitag",
-  "short_name": "Aslitag",
+  "name": "GramLedger",
+  "short_name": "GramLedger",
   "description": "Offline-First Rural Micro-Credit & UPI Sync Ledger",
   "start_url": "./",
   "scope": "./",
