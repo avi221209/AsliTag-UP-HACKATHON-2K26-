@@ -26,7 +26,7 @@ Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA
 
 ```mermaid
 flowchart TD
-    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v12)"]
+    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v17)"]
     UI --> Form["Entry Form & Duplicate UTR / Offline UPI Cap Guards"]
     UI --> Confirm["Full-Screen Customer Confirmation & Canvas Pad"]
     UI --> CopilotUI["Ledger Copilot Drawer (EN / हिं)"]

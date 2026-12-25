@@ -1,34 +1,47 @@
 /* ==========================================================================
-   GramLedger — Design System Tokens & Operational Workspace
-   Strict sunlit utilitarian banking passbook aesthetic.
+   GramLedger — Digital Bahi-Khata Design System
+   Deep red cloth header, cream ruled-paper ledger, navy ink,
+   green/amber confirmation stamps, pure CSS + inline SVG only.
    ========================================================================== */
 
 :root {
-  /* Surface & Ink Palette */
-  --bg-canvas: #F7F7F5;
-  --bg-surface: #FFFFFF;
-  --bg-subtle: #EFEFEA;
-  --bg-hover: #FAFAF8;
-  --bg-scrim: rgba(24, 24, 27, 0.22);
+  /* Cream Paper & Desk Surfaces */
+  --bg-canvas: #F3E9D2;
+  --bg-surface: #FFFDF5;
+  --bg-subtle: #F4EAD2;
+  --bg-hover: #FBF4E4;
+  --bg-scrim: rgba(20, 34, 74, 0.34);
 
-  /* Hairline Borders */
-  --border-hairline: #E2E2DE;
-  --border-strong: #C8C8C2;
+  /* Traditional Bahi Cloth & Ruling Accents */
+  --cloth-red: #7A161E;
+  --cloth-red-hover: #641017;
+  --cloth-red-deep: #520C12;
+  --cloth-thread: #E6C16E;
+  --cloth-cream: #FFF8EC;
 
-  /* Typography Ink */
-  --ink-primary: #18181B;
-  --ink-secondary: #52525B;
-  --ink-muted: #71717A;
-  --ink-on-dark: #FFFFFF;
+  --paper-rule: #D3DFEE;
+  --khata-rule-red: #B8423F;
+  --border-hairline: #DFD2B7;
+  --border-strong: #BFA982;
 
-  /* Two Permitted Functional Accents */
-  --accent-emerald: #0F766E;
-  --accent-emerald-bg: #F0FDFA;
-  --accent-emerald-border: #99F6E4;
+  /* Navy Fountain Ink */
+  --ink-primary: #14224A;
+  --ink-secondary: #2B3E6B;
+  --ink-muted: #4B5D84;
+  --ink-on-dark: #FFFDF5;
 
-  --accent-amber: #B45309;
+  /* Semantic Status & Stamps */
+  --accent-emerald: #166534;
+  --accent-emerald-bg: #F0FDF4;
+  --accent-emerald-border: #86EFAC;
+
+  --accent-amber: #92400E;
   --accent-amber-bg: #FFFBEB;
-  --accent-amber-border: #FDE68A;
+  --accent-amber-border: #F59E0B;
+
+  --status-red: #991B1B;
+  --status-red-bg: #FEF2F2;
+  --status-red-border: #FECACA;
 
   /* Typography Stacks */
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -42,17 +55,18 @@
   --space-5: 1.25rem;
   --space-6: 1.5rem;
 
-  /* Utilitarian Radii */
+  /* Crisp Utilitarian Radii */
   --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 6px;
 
-  /* Timing (max 120ms ease-out, zero bounce) */
+  /* Fast Non-Bouncy Timing */
   --t-fast: 120ms ease-out;
 
   /* Layout Dimensions */
   --container-max: 1360px;
-  --bar-height: 52px;
+  --bar-height: 54px;
+  --dock-clearance: 94px;
 }
 
 /* Base Reset */
@@ -71,13 +85,18 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
+  padding-bottom: var(--dock-clearance);
   overflow-x: clip;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 0.875rem;
-  line-height: 1.45;
+  font-size: 0.9375rem;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+}
+
+html[lang="hi"] body {
+  line-height: 1.65;
 }
 
 body.drawer-open {
@@ -109,21 +128,39 @@ body.drawer-open {
 }
 
 /* ==========================================================================
-   1. Top Instrument Bar
+   1. Deep Red Cloth-Style Bahi-Khata Header
    ========================================================================== */
 
 .instrument-bar {
   position: sticky;
   top: 0;
   z-index: 20;
-  background-color: var(--bg-surface);
-  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--cloth-red);
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 248, 236, 0.04) 0px,
+      rgba(255, 248, 236, 0.04) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(20, 34, 74, 0.1) 0px,
+      rgba(20, 34, 74, 0.1) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  border-top: 2px solid var(--cloth-thread);
+  border-bottom: 3px solid var(--cloth-red-deep);
+  box-shadow: inset 0 -1px 0 rgba(230, 193, 110, 0.55);
+  color: var(--cloth-cream);
 }
 
 .instrument-bar__inner {
   max-width: var(--container-max);
   margin: 0 auto;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   min-height: var(--bar-height);
   display: flex;
   flex-wrap: wrap;
@@ -135,7 +172,7 @@ body.drawer-open {
 .brand-cluster {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -143,26 +180,28 @@ body.drawer-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  background-color: var(--ink-primary);
-  color: var(--ink-on-dark);
+  width: 34px;
+  height: 34px;
+  background-color: var(--cloth-red-deep);
+  border: 1.5px solid var(--cloth-thread);
+  color: var(--cloth-cream);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.015em;
-  line-height: 1.15;
+  line-height: 1.2;
+  color: var(--cloth-cream);
 }
 
 .brand-meta {
   display: block;
   font-size: 0.6875rem;
-  color: var(--ink-secondary);
+  color: #F7DFB0;
 }
 
 .instrument-controls {
@@ -172,29 +211,54 @@ body.drawer-open {
   gap: var(--space-2);
 }
 
+.instrument-bar .btn {
+  background-color: var(--cloth-cream);
+  border-color: #D8C5A0;
+  color: var(--ink-primary);
+}
+
+.instrument-bar .btn:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+}
+
+.instrument-bar .btn--primary {
+  background-color: var(--ink-primary);
+  border-color: var(--cloth-thread);
+  color: var(--ink-on-dark);
+}
+
+.instrument-bar .btn--primary:hover:not(:disabled) {
+  background-color: #1F3268;
+}
+
+.instrument-bar :focus-visible {
+  outline-color: var(--cloth-thread);
+}
+
 /* ==========================================================================
-   2. Restrained Status Badges (dot + 1-word label)
+   2. Language Toggle, Status Badges & Ink Stamps
    ========================================================================== */
 
 .lang-toggle {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border-strong);
+  border: 1px solid #D8C5A0;
   border-radius: var(--radius-sm);
-  background-color: var(--bg-surface);
+  background-color: var(--cloth-cream);
   overflow: hidden;
 }
 
 .lang-btn {
-  min-height: 26px;
-  padding: 2px 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 12px;
   border: none;
   border-right: 1px solid var(--border-hairline);
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 700;
   cursor: pointer;
   transition: background-color var(--t-fast), color var(--t-fast);
 }
@@ -215,15 +279,15 @@ body.drawer-open {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 7px;
+  gap: 5px;
+  padding: 3px 8px;
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-hairline);
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-subtle);
   font-family: var(--font-mono);
   font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   line-height: 1.35;
   color: var(--ink-secondary);
   white-space: nowrap;
@@ -231,7 +295,9 @@ body.drawer-open {
 
 html[lang="hi"] .status-badge {
   font-family: var(--font-sans);
-  letter-spacing: 0.01em;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  line-height: 1.45;
 }
 
 .status-badge--emerald {
@@ -260,8 +326,37 @@ html[lang="hi"] .status-badge {
   flex-shrink: 0;
 }
 
+/* Customer Confirmation Ink Stamps (Green for CONFIRMED, Amber for UNCONFIRMED) */
+.status-stamp {
+  padding: 2px 8px;
+  border-radius: 2px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.status-stamp.status-badge--emerald {
+  color: #14532D;
+  background-color: rgba(22, 101, 52, 0.07);
+  border: 1.5px solid #166534;
+  outline: 1px solid rgba(22, 101, 52, 0.28);
+  outline-offset: -3px;
+  transform: rotate(-1.2deg);
+}
+
+.status-stamp.status-badge--amber {
+  color: #92400E;
+  background-color: rgba(180, 83, 9, 0.08);
+  border: 1.5px dashed #B45309;
+  transform: rotate(0.6deg);
+}
+
+.status-stamp .status-dot {
+  border-radius: 1px;
+}
+
 /* ==========================================================================
-   3. Utilitarian Buttons & Keycaps
+   3. Utilitarian Buttons & Keycaps (All Buttons 44px+ Touch Targets)
    ========================================================================== */
 
 .btn {
@@ -269,15 +364,16 @@ html[lang="hi"] .status-badge {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
-  padding: 5px 11px;
+  min-height: 44px;
+  padding: 8px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
@@ -297,11 +393,11 @@ html[lang="hi"] .status-badge {
   border-color: var(--ink-primary);
   color: var(--ink-on-dark);
   padding: 8px 16px;
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .btn--primary:hover:not(:disabled) {
-  background-color: #27272A;
+  background-color: #1F3268;
 }
 
 .btn--emerald {
@@ -309,17 +405,17 @@ html[lang="hi"] .status-badge {
   border-color: var(--accent-emerald);
   color: var(--ink-on-dark);
   padding: 8px 16px;
-  min-height: 38px;
+  min-height: 44px;
 }
 
 .btn--emerald:hover:not(:disabled) {
-  background-color: #115E59;
+  background-color: #14532D;
 }
 
 .btn--sm {
-  min-height: 28px;
-  padding: 3px 9px;
-  font-size: 0.75rem;
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
 }
 
 .kbd-hint {
@@ -340,13 +436,13 @@ html[lang="hi"] .status-badge {
 }
 
 .btn--primary .kbd-hint {
-  background-color: #27272A;
-  border-color: #52525B;
+  background-color: #243873;
+  border-color: #49609E;
   color: var(--ink-on-dark);
 }
 
 /* ==========================================================================
-   4. Main Operational Shell & Telemetry Strip
+   4. Main Cream Ruled-Paper Shell & Khata Telemetry Summary
    ========================================================================== */
 
 .app-shell {
@@ -362,7 +458,8 @@ html[lang="hi"] .status-badge {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
+  border: 1.5px solid var(--border-strong);
+  border-left: 4px solid var(--khata-rule-red);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -370,36 +467,70 @@ html[lang="hi"] .status-badge {
 .telemetry-cell {
   min-width: 0;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  border-right: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
+  border-right: 1px solid var(--paper-rule);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .telemetry-cell--numeric {
   text-align: right;
 }
 
-.telemetry-cell:nth-child(2n) {
+.telemetry-cell:first-child {
+  grid-column: 1 / -1;
+  text-align: left;
+  border-right: none;
+  border-bottom: 2px double var(--khata-rule-red);
+  background-color: var(--bg-surface);
+}
+
+.telemetry-cell:first-child .telemetry-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.telemetry-cell:nth-child(2) {
+  text-align: left;
+}
+
+.telemetry-cell:nth-child(3) {
   border-right: none;
 }
 
-.telemetry-cell:nth-last-child(-n + 2) {
+.telemetry-cell:last-child {
+  grid-column: 1 / -1;
+  border-right: none;
   border-bottom: none;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background-color: var(--bg-subtle);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
 }
 
 .telemetry-label {
-  font-size: 0.6875rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--ink-secondary);
+}
+
+html[lang="hi"] .telemetry-label,
+html[lang="hi"] .panel__title,
+html[lang="hi"] .tab-btn,
+html[lang="hi"] .field__label {
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.5;
 }
 
 .telemetry-value {
   font-size: 1.1875rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--ink-primary);
   overflow: hidden;
@@ -407,16 +538,13 @@ html[lang="hi"] .status-badge {
   white-space: nowrap;
 }
 
-.telemetry-value--emerald {
-  color: var(--accent-emerald);
-}
-
+.telemetry-value--emerald,
 .telemetry-value--amber {
-  color: var(--accent-amber);
+  color: var(--ink-primary);
 }
 
 /* ==========================================================================
-   5. Workspace Grid & Panels
+   5. Workspace Grid & Cream Ruled Panels
    ========================================================================== */
 
 .workspace-grid {
@@ -436,14 +564,15 @@ html[lang="hi"] .status-badge {
 .panel {
   min-width: 0;
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
+  border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .panel__header {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  background-color: var(--bg-hover);
+  border-bottom: 2px double var(--khata-rule-red);
+  background-color: var(--bg-subtle);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -453,10 +582,10 @@ html[lang="hi"] .status-badge {
 
 .panel__title {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   color: var(--ink-primary);
 }
 
@@ -472,8 +601,50 @@ html[lang="hi"] .status-badge {
 }
 
 /* ==========================================================================
-   6. Quick Entry Form
+   6. Voucher Entry Sheet Modal (Opened via Bottom Bahi-Khata Buttons)
    ========================================================================== */
+
+.entry-sheet {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 70;
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border: 2px solid var(--cloth-red);
+  border-left: 4px solid var(--khata-rule-red);
+  background-color: var(--bg-surface);
+}
+
+.entry-sheet[hidden] {
+  display: none;
+}
+
+.entry-sheet__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.entry-mode-tag {
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.entry-mode-tag--credit {
+  background-color: var(--cloth-red);
+  color: var(--cloth-cream);
+}
+
+.entry-mode-tag--repay {
+  background-color: var(--ink-primary);
+  color: var(--ink-on-dark);
+}
 
 .entry-form {
   display: flex;
@@ -495,7 +666,7 @@ html[lang="hi"] .status-badge {
 }
 
 .field__label {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-secondary);
 }
@@ -503,14 +674,15 @@ html[lang="hi"] .status-badge {
 .field__control {
   width: 100%;
   min-width: 0;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 8px 12px;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-strong);
+  border-bottom: 1.5px solid var(--paper-rule);
   border-radius: var(--radius-sm);
   color: var(--ink-primary);
   font-family: var(--font-sans);
-  font-size: 0.875rem;
+  font-size: 1rem;
   transition: border-color var(--t-fast);
 }
 
@@ -533,13 +705,51 @@ html[lang="hi"] .status-badge {
   justify-content: space-between;
   gap: var(--space-3);
   padding-top: var(--space-4);
-  border-top: 1px solid var(--border-hairline);
+  border-top: 1px solid var(--paper-rule);
 }
 
 .entry-actions__buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  width: 100%;
+  gap: var(--space-2);
+}
+
+.entry-actions__buttons > .btn {
+  flex: 1 1 200px;
+  min-height: 48px;
+}
+
+[data-tx-type="CREDIT"].is-active-mode {
+  background-color: var(--cloth-red);
+  border-color: var(--cloth-red-deep);
+  color: var(--cloth-cream);
+}
+
+[data-tx-type="CREDIT"].is-active-mode:hover:not(:disabled) {
+  background-color: var(--cloth-red-hover);
+}
+
+[data-tx-type="CREDIT"]:not(.is-active-mode) {
+  background-color: var(--bg-surface);
+  border-color: var(--cloth-red);
+  color: var(--cloth-red);
+}
+
+[data-tx-type="REPAYMENT"].is-active-mode {
+  background-color: var(--ink-primary);
+  border-color: var(--ink-primary);
+  color: var(--ink-on-dark);
+}
+
+[data-tx-type="REPAYMENT"].is-active-mode:hover:not(:disabled) {
+  background-color: #1F3268;
+}
+
+[data-tx-type="REPAYMENT"]:not(.is-active-mode) {
+  background-color: var(--bg-surface);
+  border-color: var(--ink-primary);
+  color: var(--ink-primary);
 }
 
 .shortcut-strip {
@@ -557,16 +767,16 @@ html[lang="hi"] .status-badge {
 }
 
 .receipt-banner {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-hairline);
-  background-color: var(--bg-canvas);
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--bg-surface);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   transition: background-color var(--t-fast), border-color var(--t-fast);
 }
 
@@ -580,6 +790,12 @@ html[lang="hi"] .status-badge {
   color: var(--accent-amber);
 }
 
+.receipt-banner--emerald {
+  background-color: var(--accent-emerald-bg);
+  border-color: var(--accent-emerald-border);
+  color: var(--accent-emerald);
+}
+
 .policy-alert {
   padding: var(--space-3);
   border: 1px solid var(--accent-amber-border);
@@ -591,7 +807,7 @@ html[lang="hi"] .status-badge {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .policy-alert[hidden] {
@@ -607,7 +823,7 @@ html[lang="hi"] .status-badge {
 }
 
 .policy-alert__body strong {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
 }
 
@@ -619,7 +835,7 @@ html[lang="hi"] .status-badge {
 
 .policy-meter {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
   background-color: var(--bg-hover);
   display: flex;
   flex-direction: column;
@@ -668,44 +884,42 @@ html[lang="hi"] .status-badge {
   color: var(--ink-secondary);
 }
 
-.receipt-banner--emerald {
-  background-color: var(--accent-emerald-bg);
-  border-color: var(--accent-emerald-border);
-  color: var(--accent-emerald);
-}
-
 /* ==========================================================================
-   7. Ledger Toolbar & Passbook Table
+   7. Ruled-Paper Passbook Ledger Table
+   Each entry is a ruled line: Borrower Name left, Amount in a Red-Ruled Right Column
    ========================================================================== */
 
 .ledger-toolbar {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
+  background-color: var(--bg-hover);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
 }
 
 .tab-group {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  border-bottom: 1px solid var(--border-hairline);
-  align-self: flex-start;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+  gap: 2px;
+  border-bottom: 1px solid var(--paper-rule);
 }
 
 .tab-btn {
-  padding: 6px 10px;
+  min-height: 44px;
+  padding: 8px 6px;
   border: 1px solid transparent;
-  border-bottom: 2px solid transparent;
+  border-bottom: 2.5px solid transparent;
   margin-bottom: -1px;
   border-radius: 0;
   background: transparent;
   color: var(--ink-secondary);
   font-family: var(--font-sans);
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.03em;
+  text-align: center;
   cursor: pointer;
   transition: color var(--t-fast), border-color var(--t-fast);
 }
@@ -715,8 +929,8 @@ html[lang="hi"] .status-badge {
 }
 
 .tab-btn[aria-selected="true"] {
-  color: var(--ink-primary);
-  border-bottom-color: var(--ink-primary);
+  color: var(--cloth-red);
+  border-bottom-color: var(--cloth-red);
 }
 
 .search-box {
@@ -741,33 +955,56 @@ html[lang="hi"] .status-badge {
 .ledger-table-wrap {
   width: 100%;
   overflow-x: auto;
+  background-color: var(--bg-surface);
+  background-image: linear-gradient(
+    to right,
+    rgba(184, 66, 63, 0.16) 0px,
+    rgba(184, 66, 63, 0.16) 4px,
+    transparent 4px
+  );
 }
 
 .ledger-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  color: var(--ink-primary);
 }
 
 .ledger-table thead {
   display: none;
 }
 
-/* Mobile 3-row passbook card layout (zero overflow at 375px) */
+/* Mobile 375px+: Ruled ledger line — Name + Stamp left, Amount in right column */
 .ledger-table tbody tr.ledger-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto 122px;
   grid-template-areas:
-    "borrower amount"
-    "ref status"
-    "time hash";
-  gap: 4px var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  background-color: var(--bg-surface);
+    "borrower borrower amount"
+    "status   status   amount"
+    "ref      ref      amount"
+    "time     hash     amount";
+  gap: 5px var(--space-2);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--paper-rule);
+  background-color: transparent;
   cursor: pointer;
   transition: background-color var(--t-fast);
+}
+
+.ledger-table tbody tr.ledger-row > td:not(.col-amount) {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.ledger-table tbody tr.ledger-row > td.col-borrower {
+  padding-top: var(--space-3);
+}
+
+.ledger-table tbody tr.ledger-row > td.col-time,
+.ledger-table tbody tr.ledger-row > td.col-hash {
+  padding-bottom: var(--space-3);
 }
 
 .ledger-table tbody tr.ledger-row:last-child {
@@ -797,6 +1034,11 @@ html[lang="hi"] .status-badge {
   grid-area: borrower;
 }
 
+.col-borrower strong {
+  font-size: 0.9375rem;
+  color: var(--ink-primary);
+}
+
 .col-ref {
   grid-area: ref;
   overflow-wrap: anywhere;
@@ -804,7 +1046,11 @@ html[lang="hi"] .status-badge {
 
 .col-status {
   grid-area: status;
-  justify-self: end;
+  justify-self: start;
+}
+
+.col-status .status-stack {
+  justify-content: flex-start;
 }
 
 .col-hash {
@@ -812,20 +1058,23 @@ html[lang="hi"] .status-badge {
   justify-self: end;
 }
 
-.col-amount {
+.ledger-table td.col-amount {
   grid-area: amount;
+  border-left: 3px double var(--khata-rule-red);
+  padding: var(--space-3) 0 var(--space-3) 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
   text-align: right;
-  font-weight: 600;
-  font-size: 0.875rem;
+  font-weight: 700;
+  font-size: 0.9375rem;
   white-space: nowrap;
-}
-
-.cell-amount--credit {
   color: var(--ink-primary);
 }
 
+.cell-amount--credit,
 .cell-amount--repay {
-  color: var(--accent-emerald);
+  color: var(--ink-primary);
 }
 
 .cell-voided {
@@ -842,12 +1091,16 @@ html[lang="hi"] .status-badge {
   display: inline-block;
   max-width: 100%;
   padding: 1px 6px;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
   font-size: 0.6875rem;
   color: var(--ink-secondary);
   overflow-wrap: anywhere;
+}
+
+.col-hash .hash-chip {
+  white-space: nowrap;
 }
 
 /* Crisp Empty State */
@@ -868,14 +1121,14 @@ html[lang="hi"] .status-badge {
 
 .empty-state__title {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--ink-primary);
 }
 
 .empty-state__desc {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   color: var(--ink-secondary);
 }
 
@@ -898,7 +1151,7 @@ html[lang="hi"] .status-badge {
 
 .queue-item {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -937,13 +1190,13 @@ html[lang="hi"] .status-badge {
 }
 
 .conflict-reason {
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: var(--radius-xs);
-  border: 1px solid var(--accent-amber-border);
-  background-color: var(--accent-amber-bg);
-  color: var(--accent-amber);
-  font-size: 0.75rem;
-  line-height: 1.35;
+  border: 1px solid var(--status-red-border);
+  background-color: var(--status-red-bg);
+  color: var(--status-red);
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .queue-item__actions {
@@ -955,12 +1208,12 @@ html[lang="hi"] .status-badge {
 
 .merchant-row {
   padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 
 .merchant-row > div {
@@ -974,15 +1227,16 @@ html[lang="hi"] .status-badge {
 
 .merchant-balance {
   text-align: right;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
+  color: var(--ink-primary);
 }
 
 .panel__footer {
-  padding: var(--space-2) var(--space-4);
-  background-color: var(--bg-canvas);
-  border-top: 1px solid var(--border-hairline);
-  font-size: 0.75rem;
+  padding: var(--space-3) var(--space-4);
+  background-color: var(--bg-subtle);
+  border-top: 1px solid var(--paper-rule);
+  font-size: 0.8125rem;
   color: var(--ink-secondary);
 }
 
@@ -1001,6 +1255,10 @@ html[lang="hi"] .status-badge {
   gap: var(--space-2);
 }
 
+.footer-tools--grid {
+  width: 100%;
+}
+
 .footer-tools[hidden] {
   display: none;
 }
@@ -1013,6 +1271,11 @@ html[lang="hi"] .status-badge {
 }
 
 .hash-chip--interactive {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 0.75rem;
   cursor: pointer;
   color: var(--ink-primary);
   border-color: var(--border-strong);
@@ -1036,7 +1299,7 @@ html[lang="hi"] .status-badge {
 
 .agent-trace__step {
   padding: 6px 8px;
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1062,14 +1325,15 @@ html[lang="hi"] .status-badge {
 }
 
 .agent-trace-details__summary {
-  padding: 6px 10px;
+  padding: 8px 10px;
+  min-height: 44px;
   cursor: pointer;
   list-style: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1112,7 +1376,7 @@ html[lang="hi"] .status-badge {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1127,7 +1391,7 @@ html[lang="hi"] .status-badge {
 }
 
 /* ==========================================================================
-   9. Slide-Over Inspector Drawer (120ms ease-out)
+   9. Slide-Over Inspector Drawer & Modals (120ms ease-out)
    ========================================================================== */
 
 .drawer-backdrop {
@@ -1153,7 +1417,7 @@ html[lang="hi"] .status-badge {
   z-index: 50;
   width: min(460px, 100vw);
   background-color: var(--bg-surface);
-  border-left: 1px solid var(--border-hairline);
+  border-left: 2px solid var(--cloth-red);
   display: flex;
   flex-direction: column;
   transform: translateX(100%);
@@ -1166,8 +1430,8 @@ html[lang="hi"] .status-badge {
 
 .drawer__header {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  background-color: var(--bg-hover);
+  border-bottom: 2px double var(--khata-rule-red);
+  background-color: var(--bg-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1183,8 +1447,9 @@ html[lang="hi"] .status-badge {
 
 .drawer__title {
   margin: 0;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 700;
+  color: var(--ink-primary);
 }
 
 .drawer__body {
@@ -1197,20 +1462,20 @@ html[lang="hi"] .status-badge {
 }
 
 .drawer__section {
-  border: 1px solid var(--border-hairline);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background-color: var(--bg-surface);
 }
 
 .drawer__section-head {
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border-hairline);
-  background-color: var(--bg-hover);
+  border-bottom: 1px solid var(--paper-rule);
+  background-color: var(--bg-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1253,7 +1518,7 @@ html[lang="hi"] .status-badge {
 .hash-code {
   display: block;
   padding: 6px 8px;
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
   font-size: 0.75rem;
@@ -1272,7 +1537,7 @@ html[lang="hi"] .status-badge {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-hover);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1280,8 +1545,8 @@ html[lang="hi"] .status-badge {
 }
 
 .diff-card--conflict {
-  border-color: var(--accent-amber-border);
-  background-color: var(--accent-amber-bg);
+  border-color: var(--status-red-border);
+  background-color: var(--status-red-bg);
 }
 
 .diff-field {
@@ -1295,16 +1560,16 @@ html[lang="hi"] .status-badge {
 }
 
 .diff-field--changed {
-  border: 1px solid var(--accent-amber-border);
+  border: 1px solid var(--status-red-border);
   background-color: var(--bg-surface);
-  color: var(--accent-amber);
+  color: var(--status-red);
   font-weight: 600;
 }
 
 .json-pre {
   margin: 0;
   padding: var(--space-3);
-  background-color: var(--bg-canvas);
+  background-color: var(--bg-subtle);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-xs);
   font-family: var(--font-mono);
@@ -1317,8 +1582,8 @@ html[lang="hi"] .status-badge {
 
 .drawer__footer {
   padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border-hairline);
-  background-color: var(--bg-hover);
+  border-top: 1px solid var(--paper-rule);
+  background-color: var(--bg-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1380,7 +1645,7 @@ html[lang="hi"] .status-badge {
   overflow-wrap: anywhere;
 }
 
-/* Flat Offline Receipt Verifier Modal */
+/* Flat Offline Receipt Verifier & Diagnostics Modals */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1403,7 +1668,7 @@ html[lang="hi"] .status-badge {
   display: flex;
   flex-direction: column;
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-strong);
+  border: 2px solid var(--cloth-red);
   border-radius: var(--radius-md);
 }
 
@@ -1413,8 +1678,8 @@ html[lang="hi"] .status-badge {
 
 .modal__header {
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
-  background-color: var(--bg-hover);
+  border-bottom: 2px double var(--khata-rule-red);
+  background-color: var(--bg-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1456,8 +1721,8 @@ html[lang="hi"] .status-badge {
 }
 
 .verify-result--amber {
-  border-color: var(--accent-amber-border);
-  background-color: var(--accent-amber-bg);
+  border-color: var(--status-red-border);
+  background-color: var(--status-red-bg);
 }
 
 .verify-result__head {
@@ -1475,7 +1740,11 @@ html[lang="hi"] .status-badge {
   overflow-wrap: anywhere;
 }
 
-/* Full-Screen Customer Confirmation & Touch Signature Pad */
+/* ==========================================================================
+   10. Book-Page Customer Signature Screen (#customer-confirm-screen)
+   Looks like signing a ruled page in a cloth-bound Bahi-Khata ledger
+   ========================================================================== */
+
 .confirm-screen {
   position: fixed;
   inset: 0;
@@ -1492,9 +1761,23 @@ html[lang="hi"] .status-badge {
 
 .confirm-screen__header {
   flex-shrink: 0;
-  background-color: var(--bg-surface);
-  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--cloth-red);
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 248, 236, 0.04) 0px,
+      rgba(255, 248, 236, 0.04) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  border-top: 2px solid var(--cloth-thread);
+  border-bottom: 3px solid var(--cloth-red-deep);
   padding: var(--space-3) var(--space-4);
+  color: var(--cloth-cream);
+}
+
+.confirm-screen__header .cell-meta {
+  color: #F7DFB0;
 }
 
 .confirm-screen__head-inner {
@@ -1512,6 +1795,7 @@ html[lang="hi"] .status-badge {
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--cloth-cream);
 }
 
 .confirm-screen__body {
@@ -1529,15 +1813,16 @@ html[lang="hi"] .status-badge {
 .confirm-card {
   flex-shrink: 0;
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
+  border: 1.5px solid var(--border-strong);
+  border-left: 4px solid var(--khata-rule-red);
   border-radius: var(--radius-md);
+  overflow: hidden;
 }
 
 .confirm-summary-grid {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .confirm-summary-row {
@@ -1546,6 +1831,12 @@ html[lang="hi"] .status-badge {
   justify-content: space-between;
   gap: var(--space-3);
   flex-wrap: wrap;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--paper-rule);
+}
+
+.confirm-summary-row:last-child {
+  border-bottom: none;
 }
 
 .confirm-summary-val {
@@ -1561,8 +1852,8 @@ html[lang="hi"] .status-badge {
 
 .confirm-consent-box {
   padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border-hairline);
-  background-color: var(--bg-hover);
+  border-top: 2px double var(--khata-rule-red);
+  background-color: var(--bg-subtle);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1571,14 +1862,14 @@ html[lang="hi"] .status-badge {
 .confirm-consent-hi,
 .confirm-consent-en {
   margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.45;
+  font-size: 0.875rem;
+  line-height: 1.55;
   color: var(--ink-primary);
 }
 
 .confirm-consent-en {
   color: var(--ink-secondary);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
 
 .confirm-pad-wrap {
@@ -1586,6 +1877,7 @@ html[lang="hi"] .status-badge {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  background-color: var(--bg-surface);
 }
 
 .confirm-sig-pad {
@@ -1593,8 +1885,8 @@ html[lang="hi"] .status-badge {
   width: 100%;
   height: 180px;
   background-color: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-xs);
   cursor: crosshair;
   touch-action: none;
 }
@@ -1616,10 +1908,10 @@ html[lang="hi"] .status-badge {
 
 .confirm-agree-btn,
 .confirm-skip-btn {
-  min-height: 44px;
+  min-height: 48px;
   width: 100%;
   justify-content: center;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .confirm-sig-thumb {
@@ -1637,10 +1929,77 @@ html[lang="hi"] .status-badge {
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 6px;
 }
 
-/* About / How It Works Page */
+/* ==========================================================================
+   11. Two Large Bottom Bahi-Khata Action Buttons (Fixed Bottom Dock)
+   ========================================================================== */
+
+.khata-bottom-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background-color: var(--bg-subtle);
+  border-top: 2px solid var(--cloth-red);
+  padding: var(--space-2) var(--space-3);
+}
+
+.khata-bottom-dock__inner {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.khata-dock-btn {
+  min-height: 54px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+
+.khata-dock-btn__text {
+  display: inline;
+  overflow-wrap: break-word;
+}
+
+.khata-dock-btn--credit {
+  background-color: var(--cloth-red);
+  border: 1.5px solid var(--cloth-red-deep);
+  box-shadow: inset 0 1px 0 rgba(230, 193, 110, 0.45);
+  color: var(--cloth-cream);
+}
+
+.khata-dock-btn--credit:hover:not(:disabled) {
+  background-color: var(--cloth-red-hover);
+}
+
+.khata-dock-btn--repay {
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--ink-primary);
+  color: var(--ink-primary);
+}
+
+.khata-dock-btn--repay:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.khata-dock-btn:focus-visible {
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   12. About / How It Works Page
+   ========================================================================== */
+
 .about-shell {
   max-width: 820px;
 }
@@ -1653,14 +2012,15 @@ html[lang="hi"] .status-badge {
 
 .about-text {
   margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.5;
+  font-size: 0.9375rem;
+  line-height: 1.55;
   color: var(--ink-primary);
 }
 
 .about-text--hi {
   color: var(--ink-secondary);
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
+  line-height: 1.65;
 }
 
 .about-steps {
@@ -1670,7 +2030,7 @@ html[lang="hi"] .status-badge {
 
 .about-step {
   padding: var(--space-4);
-  border-bottom: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--paper-rule);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1692,8 +2052,53 @@ html[lang="hi"] .status-badge {
 }
 
 /* ==========================================================================
-   10. Responsive Breakpoints (375px Mobile -> 1280px+ Desktop)
+   13. Responsive Breakpoints (375px Mobile -> 1280px+ Desktop)
    ========================================================================== */
+
+@media (max-width: 639px) {
+  .instrument-controls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .instrument-controls > .lang-toggle {
+    grid-column: 1 / 2;
+    justify-self: start;
+  }
+
+  .instrument-controls > #network-status-pill {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+
+  .instrument-controls > a[href="./about.html"] {
+    grid-column: 1 / 2;
+  }
+
+  .instrument-controls > #toggle-offline-btn {
+    grid-column: 2 / 3;
+  }
+
+  .instrument-controls > #copilot-toggle-btn {
+    grid-column: 3 / 4;
+  }
+
+  .instrument-controls > #sync-now-btn {
+    grid-column: 1 / -1;
+  }
+
+  .footer-tools--grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .footer-tools--grid > #pwa-status-badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
 
 @media (min-width: 640px) {
   .app-shell {
@@ -1712,10 +2117,32 @@ html[lang="hi"] .status-badge {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .entry-actions__buttons {
+    width: auto;
+  }
+
+  .entry-actions__buttons > .btn {
+    flex: 0 0 auto;
+  }
+
+  .khata-dock-btn {
+    font-size: 0.9375rem;
+    padding: 10px 16px;
+  }
+
   .ledger-toolbar {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+  }
+
+  .tab-group {
+    display: inline-flex;
+    width: auto;
+  }
+
+  .tab-btn {
+    padding: 8px 12px;
   }
 
   .search-box {
@@ -1736,24 +2163,45 @@ html[lang="hi"] .status-badge {
     border-bottom: none;
   }
 
+  .telemetry-cell:first-child {
+    grid-column: auto;
+    text-align: right;
+    border-bottom: none;
+    border-right: 1px solid var(--paper-rule);
+  }
+
+  .telemetry-cell:first-child .telemetry-value {
+    font-size: 1.375rem;
+  }
+
+  .telemetry-cell:nth-child(2) {
+    text-align: right;
+  }
+
   .telemetry-cell:nth-child(2n) {
-    border-right: 1px solid var(--border-hairline);
+    border-right: 1px solid var(--paper-rule);
   }
 
   .telemetry-cell:last-child {
+    grid-column: auto;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-start;
+    background-color: var(--bg-surface);
+    padding: var(--space-3) var(--space-4);
     border-right: none;
   }
 
-  /* Dense Tabular Passbook Table */
+  /* Desktop Ruled Passbook Table */
   .ledger-table thead {
     display: table-header-group;
     background-color: var(--bg-subtle);
   }
 
   .ledger-table th {
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--border-hairline);
-    font-size: 0.6875rem;
+    padding: 9px 12px;
+    border-bottom: 2px double var(--khata-rule-red);
+    font-size: 0.75rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -1763,6 +2211,7 @@ html[lang="hi"] .status-badge {
 
   .ledger-table th.is-right {
     text-align: right;
+    border-left: 3px double var(--khata-rule-red);
   }
 
   .ledger-table tbody tr.ledger-row {
@@ -1772,7 +2221,22 @@ html[lang="hi"] .status-badge {
 
   .ledger-table td {
     padding: 10px 12px;
-    border-bottom: 1px solid var(--border-hairline);
+    border-bottom: 1px solid var(--paper-rule);
+  }
+
+  .ledger-table td.col-amount {
+    display: table-cell;
+    border-left: 3px double var(--khata-rule-red);
+    padding: 10px 12px;
+    text-align: right;
+  }
+
+  .col-borrower .cell-meta {
+    white-space: nowrap;
+  }
+
+  .col-status .status-stack {
+    justify-content: flex-end;
   }
 
   .ledger-table tbody tr.ledger-row:last-child td {
@@ -1782,7 +2246,7 @@ html[lang="hi"] .status-badge {
 
 @media (min-width: 1080px) {
   .entry-fields {
-    grid-template-columns: 1.4fr 0.85fr 0.85fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .workspace-grid {
@@ -1803,7 +2267,7 @@ html[lang="hi"] .status-badge {
 }
 
 /* ==========================================================================
-   11. Printable Physical Passbook (@media print)
+   14. Printable Physical Passbook (@media print)
    ========================================================================== */
 
 @media print {
@@ -1815,15 +2279,34 @@ html[lang="hi"] .status-badge {
     background-color: #FFFFFF;
     color: #000000;
     font-size: 11px;
+    padding-bottom: 0;
   }
 
   .instrument-bar {
     position: static;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    border-top: none;
     border-bottom: 1.5px solid #000000;
+    box-shadow: none;
+  }
+
+  .brand-title,
+  .brand-meta {
+    color: #000000 !important;
+  }
+
+  .brand-mark {
+    background-color: #FFFFFF;
+    border-color: #000000;
+    color: #000000;
   }
 
   .instrument-controls,
   section[aria-labelledby="entry-panel-title"],
+  .entry-sheet,
+  #entry-sheet-backdrop,
+  .khata-bottom-dock,
   .ledger-toolbar,
   .panel__actions,
   .panel__footer,
@@ -1880,6 +2363,8 @@ html[lang="hi"] .status-badge {
     color: #000000 !important;
     background-color: transparent !important;
     border-color: #000000 !important;
+    transform: none !important;
+    outline: none !important;
   }
 
   .panel__header {
@@ -1890,6 +2375,7 @@ html[lang="hi"] .status-badge {
 
   .ledger-table-wrap {
     overflow: visible;
+    background: #FFFFFF;
   }
 
   .ledger-table thead {
@@ -1909,6 +2395,7 @@ html[lang="hi"] .status-badge {
 
   .ledger-table th.is-right {
     text-align: right;
+    border-left: 1.5px solid #000000;
   }
 
   .ledger-table tbody tr.ledger-row {
@@ -1922,8 +2409,10 @@ html[lang="hi"] .status-badge {
     border-bottom: 1px solid #000000;
   }
 
-  .col-amount {
+  .ledger-table td.col-amount {
+    display: table-cell;
     text-align: right;
+    border-left: 1.5px solid #000000;
     font-variant-numeric: tabular-nums;
   }
 

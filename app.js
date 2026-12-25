@@ -157,6 +157,8 @@ const I18N = {
     'entry.refPlaceholder': 'UTR or voucher note',
     'entry.issueCredit': '+ Issue Credit',
     'entry.recordRepay': '+ Record Repayment',
+    'entry.modeCredit': 'GIVE CREDIT',
+    'entry.modeRepay': 'GOT PAYMENT',
     'shortcut.new': 'New',
     'shortcut.sync': 'Sync',
     'shortcut.offline': 'Offline',
@@ -396,6 +398,8 @@ const I18N = {
     'entry.refPlaceholder': 'UTR या विवरण लिखें',
     'entry.issueCredit': '+ उधार दें',
     'entry.recordRepay': '+ भुगतान दर्ज',
+    'entry.modeCredit': 'उधार दें',
+    'entry.modeRepay': 'पैसे मिले',
     'shortcut.new': 'नया',
     'shortcut.sync': 'सिंक',
     'shortcut.offline': 'ऑफ़लाइन',
@@ -582,6 +586,9 @@ const state = {
   filter: 'ALL',
   search: '',
   selectedTxnId: null,
+  entrySheetOpen: false,
+  activeEntryType: 'CREDIT',
+  lastEntryOpener: null,
   copilotOpen: false,
   verifyModalOpen: false,
   diagnosticsModalOpen: false,
@@ -623,6 +630,14 @@ const el = {
   kpiPending: document.getElementById('kpi-pending'),
   kpiChainHead: document.getElementById('kpi-chain-head'),
 
+  entryFormPanel: document.getElementById('entry-form-panel'),
+  entrySheetBackdrop: document.getElementById('entry-sheet-backdrop'),
+  entryCloseBtn: document.getElementById('entry-close-btn'),
+  entryModeTag: document.getElementById('entry-mode-tag'),
+  openCreditFormBtn: document.getElementById('open-credit-form-btn'),
+  openRepayFormBtn: document.getElementById('open-repay-form-btn'),
+  entrySubmitCreditBtn: document.querySelector('#ledger-entry-form [data-tx-type="CREDIT"]'),
+  entrySubmitRepayBtn: document.querySelector('#ledger-entry-form [data-tx-type="REPAYMENT"]'),
   entryForm: document.getElementById('ledger-entry-form'),
   borrowerInput: document.getElementById('borrower-name'),
   merchantSuggestions: document.getElementById('merchant-suggestions'),
@@ -768,18 +783,19 @@ function getConfirmationStatusMeta(txn) {
   if (!txn || txn.type !== 'CREDIT') return null;
   const conf = state.confirmationsMap.get(txn.id);
   if (!conf) {
-    return { label: t('status.unconfirmed'), tone: 'amber', conf: null, check: null };
+    return { label: t('status.unconfirmed'), tone: 'amber', variant: 'stamp', conf: null, check: null };
   }
   const check = state.confirmVerificationMap.get(txn.id);
   if (check && check.valid) {
-    return { label: t('status.confirmed'), tone: 'emerald', conf, check };
+    return { label: t('status.confirmed'), tone: 'emerald', variant: 'stamp', conf, check };
   }
-  return { label: t('status.confirmTampered'), tone: 'amber', conf, check };
+  return { label: t('status.confirmTampered'), tone: 'amber', variant: 'stamp', conf, check };
 }
 
-function createStatusBadge(label, tone) {
+function createStatusBadge(label, tone, variant = 'pill') {
   const badge = document.createElement('span');
-  badge.className = `status-badge status-badge--${tone}`;
+  const stampClass = variant === 'stamp' ? ` status-stamp status-stamp--${tone}` : '';
+  badge.className = `status-badge status-badge--${tone}${stampClass}`;
 
   const dot = document.createElement('span');
   dot.className = 'status-dot';
@@ -888,6 +904,7 @@ function applyI18n() {
   }
 
   setPwaStatus(state.pwaStatusKey, state.pwaStatusTone);
+  updateEntryModeUI();
   renderPolicyMeter();
   evaluateFormPolicyAlert();
   renderDuplicateUtrGuard();
@@ -1065,7 +1082,7 @@ function renderLedgerTable() {
     statusStack.appendChild(createStatusBadge(statusMeta.label, statusMeta.tone));
     const confMeta = getConfirmationStatusMeta(txn);
     if (confMeta) {
-      statusStack.appendChild(createStatusBadge(confMeta.label, confMeta.tone));
+      statusStack.appendChild(createStatusBadge(confMeta.label, confMeta.tone, confMeta.variant));
     }
     tdStatus.appendChild(statusStack);
 
@@ -1338,6 +1355,7 @@ function createDiffFieldRow(label, value, changed = false) {
 }
 
 async function openInspector(txnId) {
+  if (state.entrySheetOpen) closeEntrySheet({ restoreFocus: false });
   const txnIndex = state.txns.findIndex((t) => t.id === txnId);
   if (txnIndex === -1) return;
 
@@ -1472,7 +1490,7 @@ async function openInspector(txnId) {
   // 2b. Offline Customer Confirmation (for CREDIT entries)
   if (txn.type === 'CREDIT') {
     const confMeta = getConfirmationStatusMeta(txn);
-    const confBadge = createStatusBadge(confMeta.label, confMeta.tone);
+    const confBadge = createStatusBadge(confMeta.label, confMeta.tone, confMeta.variant);
     const confSec = buildDrawerSection(t('drawer.confirmation'), confBadge);
 
     if (confMeta.conf) {
@@ -1670,6 +1688,7 @@ function closeInspector() {
     setTimeout(() => {
       if (!state.selectedTxnId && !state.copilotOpen) el.drawerBackdrop.hidden = true;
     }, 125);
+    el.copilotToggleBtn?.focus();
   }
 }
 
@@ -1905,16 +1924,15 @@ function applyParsedToEntryForm(parsed) {
   el.refInput.value = parsed.reference || '';
 
   closeCopilotDrawer();
+  openEntrySheet(parsed.type === 'REPAYMENT' ? 'REPAYMENT' : 'CREDIT', {
+    focusAmount: Boolean(parsed.borrowerName),
+  });
   evaluateFormPolicyAlert();
   showBannerKey('copilot.filledBanner', {}, '', 'emerald');
-  if (!parsed.borrowerName) {
-    el.borrowerInput.focus();
-  } else {
-    el.amountInput.focus();
-  }
 }
 
 function openCopilotDrawer() {
+  if (state.entrySheetOpen) closeEntrySheet({ restoreFocus: false });
   if (state.selectedTxnId) closeInspector();
   state.copilotOpen = true;
   el.copilotToggleBtn?.setAttribute('aria-expanded', 'true');
@@ -1956,6 +1974,7 @@ function closeCopilotDrawer() {
     setTimeout(() => {
       if (!state.selectedTxnId && !state.copilotOpen) el.drawerBackdrop.hidden = true;
     }, 125);
+    el.copilotToggleBtn?.focus();
   }
 }
 
@@ -2234,13 +2253,68 @@ async function commitEntryRecord({
     el.amountInput.value = '';
     el.refInput.value = '';
     evaluateFormPolicyAlert();
+    closeEntrySheet({ restoreFocus: txType !== 'CREDIT' });
     if (txType === 'CREDIT') {
       openCustomerConfirmScreen(txn);
-    } else {
-      el.borrowerInput.focus();
     }
   } finally {
     state.isSubmitting = false;
+  }
+}
+
+function updateEntryModeUI() {
+  const isRepay = state.activeEntryType === 'REPAYMENT';
+  if (el.entryModeTag) {
+    el.entryModeTag.textContent = isRepay ? t('entry.modeRepay') : t('entry.modeCredit');
+    el.entryModeTag.className = `entry-mode-tag mono ${isRepay ? 'entry-mode-tag--repay' : 'entry-mode-tag--credit'}`;
+  }
+  el.entrySubmitCreditBtn?.classList.toggle('is-active-mode', !isRepay);
+  el.entrySubmitRepayBtn?.classList.toggle('is-active-mode', isRepay);
+}
+
+function openEntrySheet(txType = 'CREDIT', { focusAmount = false, opener = null } = {}) {
+  if (!el.entryFormPanel) return;
+  if (state.selectedTxnId) closeInspector();
+  if (state.copilotOpen) closeCopilotDrawer();
+  if (state.verifyModalOpen) closeVerifyModal();
+  if (state.diagnosticsModalOpen) closeDiagnosticsModal();
+
+  state.activeEntryType = txType === 'REPAYMENT' ? 'REPAYMENT' : 'CREDIT';
+  state.lastEntryOpener = opener || (state.activeEntryType === 'REPAYMENT' ? el.openRepayFormBtn : el.openCreditFormBtn);
+  state.entrySheetOpen = true;
+  updateEntryModeUI();
+
+  if (el.entrySheetBackdrop) el.entrySheetBackdrop.hidden = false;
+  el.entryFormPanel.hidden = false;
+  document.body.classList.add('drawer-open');
+  evaluateFormPolicyAlert();
+
+  if (focusAmount) {
+    el.amountInput?.focus();
+  } else {
+    el.borrowerInput?.focus();
+  }
+}
+
+function closeEntrySheet({ restoreFocus = true } = {}) {
+  if (!state.entrySheetOpen || !el.entryFormPanel) return;
+  if (document.activeElement instanceof HTMLElement && el.entryFormPanel.contains(document.activeElement)) {
+    document.activeElement.blur();
+  }
+  state.entrySheetOpen = false;
+  el.entryFormPanel.hidden = true;
+  if (el.entrySheetBackdrop) el.entrySheetBackdrop.hidden = true;
+  if (
+    !state.selectedTxnId &&
+    !state.copilotOpen &&
+    !state.verifyModalOpen &&
+    !state.diagnosticsModalOpen &&
+    !state.confirmScreenTxnId
+  ) {
+    document.body.classList.remove('drawer-open');
+    if (restoreFocus && state.lastEntryOpener instanceof HTMLElement) {
+      state.lastEntryOpener.focus();
+    }
   }
 }
 
@@ -2249,7 +2323,9 @@ async function handleFormSubmit(event) {
   if (state.isSubmitting) return;
 
   const submitter = event.submitter;
-  const txType = submitter?.dataset?.txType === 'REPAYMENT' ? 'REPAYMENT' : 'CREDIT';
+  const txType = submitter?.dataset?.txType
+    ? (submitter.dataset.txType === 'REPAYMENT' ? 'REPAYMENT' : 'CREDIT')
+    : state.activeEntryType || 'CREDIT';
   const borrowerName = el.borrowerInput.value.trim();
   const amount = Number(el.amountInput.value);
   const rail = el.railSelect.value === 'UPI' ? 'UPI' : 'CASH';
@@ -2270,6 +2346,15 @@ async function handleFormSubmit(event) {
 }
 
 function bindEvents() {
+  el.openCreditFormBtn?.addEventListener('click', () => {
+    openEntrySheet('CREDIT', { opener: el.openCreditFormBtn });
+  });
+  el.openRepayFormBtn?.addEventListener('click', () => {
+    openEntrySheet('REPAYMENT', { opener: el.openRepayFormBtn });
+  });
+  el.entryCloseBtn?.addEventListener('click', () => closeEntrySheet());
+  el.entrySheetBackdrop?.addEventListener('click', () => closeEntrySheet());
+
   el.entryForm.addEventListener('submit', (e) => {
     void runSafely('Record transaction', () => handleFormSubmit(e));
   });
@@ -2678,6 +2763,11 @@ function bindEvents() {
         closeVerifyModal();
         return;
       }
+      if (state.entrySheetOpen) {
+        event.preventDefault();
+        closeEntrySheet();
+        return;
+      }
       if (state.copilotOpen) {
         event.preventDefault();
         closeCopilotDrawer();
@@ -2716,7 +2806,7 @@ function bindEvents() {
       toggleCopilotDrawer();
     } else if (event.key === 'n' || event.key === 'N') {
       event.preventDefault();
-      el.borrowerInput.focus();
+      openEntrySheet('CREDIT');
     } else if (event.key === 's' || event.key === 'S') {
       event.preventDefault();
       void runSafely('Sync queue', () => handleSyncNow());
@@ -2729,6 +2819,7 @@ function bindEvents() {
 
 function openVerifyModal() {
   if (!el.verifyModal || !el.verifyModalBackdrop) return;
+  if (state.entrySheetOpen) closeEntrySheet({ restoreFocus: false });
   if (state.selectedTxnId) closeInspector();
   if (state.copilotOpen) closeCopilotDrawer();
   if (state.diagnosticsModalOpen) closeDiagnosticsModal();
@@ -2752,6 +2843,7 @@ function closeVerifyModal() {
   el.verifyModalBackdrop.hidden = true;
   if (!state.selectedTxnId && !state.copilotOpen && !state.diagnosticsModalOpen) {
     document.body.classList.remove('drawer-open');
+    el.verifyReceiptBtn?.focus();
   }
 }
 
@@ -2810,7 +2902,7 @@ async function resolveActiveSwCacheLabel() {
       // Ignore restricted cache storage access
     }
   }
-  return 'gramledger-cache-v12';
+  return 'gramledger-cache-v17';
 }
 
 function getSigCanvasContext() {
@@ -2834,16 +2926,35 @@ function resetSignaturePadCanvas() {
   canvas.height = Math.round(cssHeight * dpr);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.scale(dpr, dpr);
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = '#FFFDF5';
   ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-  // Subtle baseline guide on the white signature sheet
+  // Cream Bahi-Khata ruled paper lines + double crimson vertical margin rule
   ctx.save();
-  ctx.strokeStyle = '#E2E2DE';
+  ctx.strokeStyle = '#D6E0EE';
+  ctx.lineWidth = 1;
+  for (let y = 28; y < cssHeight - 12; y += 28) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(cssWidth, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#C85E5A';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(22, 0);
+  ctx.lineTo(22, cssHeight);
+  ctx.moveTo(26, 0);
+  ctx.lineTo(26, cssHeight);
+  ctx.stroke();
+
+  // Signature baseline guide
+  ctx.strokeStyle = 'rgba(184, 66, 63, 0.5)';
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(16, cssHeight - 32);
+  ctx.moveTo(36, cssHeight - 32);
   ctx.lineTo(cssWidth - 16, cssHeight - 32);
   ctx.stroke();
   ctx.restore();
@@ -2882,7 +2993,7 @@ function setupSignaturePad() {
     drawing = true;
     lastX = pt.x;
     lastY = pt.y;
-    ctx.strokeStyle = '#18181B';
+    ctx.strokeStyle = '#14224A';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -2946,6 +3057,7 @@ function openCustomerConfirmScreen(txn) {
   if (state.confirmationsMap.has(txn.id) || txn.confirmationStatus === 'CONFIRMED') {
     return;
   }
+  closeEntrySheet({ restoreFocus: false });
   closeInspector();
   closeCopilotDrawer();
   closeVerifyModal();
@@ -2953,7 +3065,7 @@ function openCustomerConfirmScreen(txn) {
 
   state.confirmScreenTxnId = txn.id;
   if (el.confirmEntryId) el.confirmEntryId.textContent = `${txn.id} · SEQ #${String(txn.seq).padStart(3, '0')}`;
-  if (el.confirmStatusBadge) el.confirmStatusBadge.className = 'status-badge status-badge--amber';
+  if (el.confirmStatusBadge) el.confirmStatusBadge.className = 'status-badge status-badge--amber status-stamp status-stamp--amber';
   if (el.confirmStatusLabel) el.confirmStatusLabel.textContent = t('status.unconfirmed');
   if (el.confirmRailRef) el.confirmRailRef.textContent = `${txn.rail} · ${txn.reference}`;
   if (el.confirmBorrower) el.confirmBorrower.textContent = `${txn.borrowerName} (${txn.khataCode})`;
@@ -3053,6 +3165,7 @@ async function renderDiagnosticsModal() {
 
 async function openDiagnosticsModal() {
   if (!el.diagnosticsModal || !el.diagnosticsModalBackdrop) return;
+  if (state.entrySheetOpen) closeEntrySheet({ restoreFocus: false });
   if (state.selectedTxnId) closeInspector();
   if (state.copilotOpen) closeCopilotDrawer();
   if (state.verifyModalOpen) closeVerifyModal();
@@ -3077,6 +3190,7 @@ function closeDiagnosticsModal() {
   el.diagnosticsModalBackdrop.hidden = true;
   if (!state.selectedTxnId && !state.copilotOpen && !state.verifyModalOpen) {
     document.body.classList.remove('drawer-open');
+    el.diagnosticsBtn?.focus();
   }
 }
 
