@@ -11,7 +11,7 @@
  *  - Gracefully falls back to the Offline Agent on any network/API error
  */
 
-import { evaluateOfflineUpiPolicy, RBI_OFFLINE_POLICY, verifyHashChain } from './sync.js';
+import { evaluateOfflineUpiPolicy, OFFLINE_UPI_POLICY, verifyHashChain } from './sync.js';
 
 export const SESSION_API_URL_KEY = 'gramledger:copilotApiUrl';
 export const SESSION_API_KEY_KEY = 'gramledger:copilotApiKey';
@@ -628,10 +628,10 @@ export const AGENT_TOOLS = Object.freeze({
     },
   },
 
-  check_rbi_policy: {
-    name: 'check_rbi_policy',
+  check_offline_upi_caps: {
+    name: 'check_offline_upi_caps',
     description:
-      'Evaluate offline UPI transactions against RBI UPI Lite X caps (₹500/txn, ₹2,000 pending exposure, ₹4,000 daily cap).',
+      'Evaluate offline UPI transactions against local demo caps (₹500/txn, ₹2,000 pending exposure, ₹4,000 daily cap).',
     mutatesState: false,
     async run(args = {}, ctx = {}) {
       const txns = Array.isArray(ctx.txns) ? ctx.txns : [];
@@ -645,32 +645,32 @@ export const AGENT_TOOLS = Object.freeze({
       const breachText = report.breaches.map((code) => {
         if (code === 'PER_TXN_CAP') {
           return isHi
-            ? `प्रति-लेनदेन सीमा ₹${RBI_OFFLINE_POLICY.PER_TXN_MAX} से अधिक`
-            : `exceeds ₹${RBI_OFFLINE_POLICY.PER_TXN_MAX}/txn cap`;
+            ? `प्रति-लेनदेन सीमा ₹${OFFLINE_UPI_POLICY.PER_TXN_MAX} से अधिक`
+            : `exceeds ₹${OFFLINE_UPI_POLICY.PER_TXN_MAX}/txn cap`;
         }
         if (code === 'PENDING_EXPOSURE_CAP') {
           return isHi
-            ? `लंबित ऑफ़लाइन UPI सीमा ₹${RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX.toLocaleString('en-IN')} से अधिक`
-            : `exceeds ₹${RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX.toLocaleString('en-IN')} pending exposure`;
+            ? `लंबित ऑफ़लाइन UPI सीमा ₹${OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX.toLocaleString('en-IN')} से अधिक`
+            : `exceeds ₹${OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX.toLocaleString('en-IN')} pending exposure`;
         }
         return isHi
-          ? `दैनिक ऑफ़लाइन UPI सीमा ₹${RBI_OFFLINE_POLICY.DAILY_CAP_MAX.toLocaleString('en-IN')} से अधिक`
-          : `exceeds ₹${RBI_OFFLINE_POLICY.DAILY_CAP_MAX.toLocaleString('en-IN')} daily cap`;
+          ? `दैनिक ऑफ़लाइन UPI सीमा ₹${OFFLINE_UPI_POLICY.DAILY_CAP_MAX.toLocaleString('en-IN')} से अधिक`
+          : `exceeds ₹${OFFLINE_UPI_POLICY.DAILY_CAP_MAX.toLocaleString('en-IN')} daily cap`;
       });
 
-      const pendingStr = `${formatINR(report.pendingExposure)}/${formatINR(RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX)}`;
-      const dailyStr = `${formatINR(report.dailyOfflineTotal)}/${formatINR(RBI_OFFLINE_POLICY.DAILY_CAP_MAX)}`;
+      const pendingStr = `${formatINR(report.pendingExposure)}/${formatINR(OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX)}`;
+      const dailyStr = `${formatINR(report.dailyOfflineTotal)}/${formatINR(OFFLINE_UPI_POLICY.DAILY_CAP_MAX)}`;
 
       return {
         ...report,
         txChips: report.txChips,
         summary: report.hasBreach
           ? isHi
-            ? `RBI UPI Lite X उल्लंघन (${breachText.join(', ')}): बकाया ${pendingStr}, दैनिक ${dailyStr}। CASH पर बदलें या QUEUE_FOR_ONLINE_UPI चिह्नित करें।`
-            : `RBI UPI Lite X breach (${breachText.join(', ')}): Pending ${pendingStr}, Daily ${dailyStr}. Switch to CASH or QUEUE_FOR_ONLINE_UPI.`
+            ? `ऑफ़लाइन UPI सीमा उल्लंघन (${breachText.join(', ')}): बकाया ${pendingStr}, दैनिक ${dailyStr}। CASH पर बदलें या QUEUE_FOR_ONLINE_UPI चिह्नित करें।`
+            : `Offline UPI Cap breach (${breachText.join(', ')}): Pending ${pendingStr}, Daily ${dailyStr}. Switch to CASH or QUEUE_FOR_ONLINE_UPI.`
           : isHi
-            ? `RBI UPI Lite X नीति वैध: बकाया ${pendingStr}, दैनिक ${dailyStr} (सीमा ₹500/लेनदेन)।`
-            : `RBI UPI Lite X OK: Pending ${pendingStr}, Daily ${dailyStr} (₹500/txn cap).`,
+            ? `ऑफ़लाइन UPI सीमा वैध: बकाया ${pendingStr}, दैनिक ${dailyStr} (सीमा ₹500/लेनदेन)।`
+            : `Offline UPI Cap OK: Pending ${pendingStr}, Daily ${dailyStr} (₹500/txn cap).`,
       };
     },
   },
@@ -691,7 +691,7 @@ export function buildOfflinePlan(goalText, ctx = {}) {
       { tool: 'get_sync_status', args: {} },
       { tool: 'verify_chain', args: {} },
       { tool: 'find_anomalies', args: {} },
-      { tool: 'check_rbi_policy', args: {} },
+      { tool: 'check_offline_upi_caps', args: {} },
     ];
   }
 
@@ -709,7 +709,7 @@ export function buildOfflinePlan(goalText, ctx = {}) {
   const mentionsSyncOrConflict =
     /conflict|pending|sync|queue|टकराव|बकाया|लंबित|कतार|सिंक/i.test(lower);
   const mentionsResolve = /resolve|void|keep local|fix conflict|सुलझा|रद्द/i.test(lower);
-  const mentionsRbiPolicy = /rbi|lite|policy|cap|limit|exposure|नीति|सीमा/i.test(lower);
+  const mentionsCaps = /policy|cap|limit|exposure|नीति|सीमा/i.test(lower);
 
   const threshold = extractThresholdFromText(goal);
   const merchant = extractMerchantFromText(goal, merchants);
@@ -727,7 +727,7 @@ export function buildOfflinePlan(goalText, ctx = {}) {
     !mentionsChain &&
     !mentionsSyncOrConflict &&
     !mentionsResolve &&
-    !mentionsRbiPolicy &&
+    !mentionsCaps &&
     threshold === null;
 
   if (looksLikeTxDraft) {
@@ -736,8 +736,8 @@ export function buildOfflinePlan(goalText, ctx = {}) {
 
   const plan = [];
 
-  if (mentionsRbiPolicy) {
-    plan.push({ tool: 'check_rbi_policy', args: {} });
+  if (mentionsCaps) {
+    plan.push({ tool: 'check_offline_upi_caps', args: {} });
   }
 
   if (mentionsSyncOrConflict || mentionsResolve) {
@@ -776,7 +776,7 @@ export function buildOfflinePlan(goalText, ctx = {}) {
     plan.push({ tool: 'get_sync_status', args: {} });
     plan.push({ tool: 'verify_chain', args: {} });
     plan.push({ tool: 'find_anomalies', args: {} });
-    plan.push({ tool: 'check_rbi_policy', args: {} });
+    plan.push({ tool: 'check_offline_upi_caps', args: {} });
   }
 
   return plan.slice(0, MAX_AGENT_STEPS);

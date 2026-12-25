@@ -26,7 +26,7 @@ import {
 
 export const GENESIS_HASH = '0'.repeat(64);
 export const DEVICE_KEY_ID = 'primary';
-export const RBI_OFFLINE_POLICY = {
+export const OFFLINE_UPI_POLICY = {
   PER_TXN_MAX: 500,
   PENDING_EXPOSURE_MAX: 2000,
   DAILY_CAP_MAX: 4000,
@@ -504,11 +504,11 @@ function isSameLocalDay(isoTimestamp, referenceDate = new Date()) {
 }
 
 /**
- * Evaluate RBI Offline Digital Payment (UPI Lite X) limits across the current
- * ledger and an optional pending candidate entry:
+ * Evaluate local demo offline UPI limits across the ledger and an optional candidate entry:
  *  - ₹500 max per offline UPI transaction
  *  - ₹2,000 max pending offline UPI exposure
  *  - ₹4,000 daily offline UPI cap
+ * (Demo guardrail only; simulated locally without a banking backend.)
  *
  * @param {Array<Record<string, any>>} txns
  * @param {{ amount?: number, rail?: string, policyTag?: string | null }} [candidate]
@@ -535,7 +535,7 @@ export function evaluateOfflineUpiPolicy(txns = [], candidate = {}, isOffline = 
     if (isOfflineOrigin && isSameLocalDay(txn.timestamp, now)) {
       dailyOfflineTotal += amt;
     }
-    if (isOfflineOrigin && amt > RBI_OFFLINE_POLICY.PER_TXN_MAX) {
+    if (isOfflineOrigin && amt > OFFLINE_UPI_POLICY.PER_TXN_MAX) {
       perTxnViolations.push({
         txnId: txn.id,
         borrowerName: txn.borrowerName,
@@ -560,21 +560,21 @@ export function evaluateOfflineUpiPolicy(txns = [], candidate = {}, isOffline = 
 
   const breaches = [];
   if (candActive) {
-    if (candAmount > RBI_OFFLINE_POLICY.PER_TXN_MAX) breaches.push('PER_TXN_CAP');
-    if (projectedPending > RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX) {
+    if (candAmount > OFFLINE_UPI_POLICY.PER_TXN_MAX) breaches.push('PER_TXN_CAP');
+    if (projectedPending > OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX) {
       breaches.push('PENDING_EXPOSURE_CAP');
     }
-    if (projectedDaily > RBI_OFFLINE_POLICY.DAILY_CAP_MAX) breaches.push('DAILY_CAP');
+    if (projectedDaily > OFFLINE_UPI_POLICY.DAILY_CAP_MAX) breaches.push('DAILY_CAP');
   } else {
     if (perTxnViolations.length > 0) breaches.push('PER_TXN_CAP');
-    if (pendingExposure > RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX) {
+    if (pendingExposure > OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX) {
       breaches.push('PENDING_EXPOSURE_CAP');
     }
-    if (dailyOfflineTotal > RBI_OFFLINE_POLICY.DAILY_CAP_MAX) breaches.push('DAILY_CAP');
+    if (dailyOfflineTotal > OFFLINE_UPI_POLICY.DAILY_CAP_MAX) breaches.push('DAILY_CAP');
   }
 
   return {
-    limits: RBI_OFFLINE_POLICY,
+    limits: OFFLINE_UPI_POLICY,
     isOffline: Boolean(isOffline),
     pendingExposure,
     dailyOfflineTotal,
@@ -591,12 +591,34 @@ export function evaluateOfflineUpiPolicy(txns = [], candidate = {}, isOffline = 
 
 /**
  * Mark an existing transaction as `QUEUE_FOR_ONLINE_UPI` so it is excluded from
- * offline UPI Lite X exposure until online settlement.
+ * local offline UPI exposure caps during simulated offline operation.
  * @param {string} txnId
  * @returns {Promise<Record<string, any> | null>}
  */
 export function markTransactionQueueForOnlineUpi(txnId) {
   return withEngineLock(() => updateTransactionPolicyTag(txnId, 'QUEUE_FOR_ONLINE_UPI'));
+}
+
+/**
+ * Format a single RFC-4180 CSV cell while defending against spreadsheet formula
+ * injection: prefixes string values beginning with `=`, `+`, `-`, `@`, `\t`, or `\r`
+ * with an apostrophe (`'`), while keeping numeric values unquoted and numeric.
+ *
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function escapeCsvCell(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replaceAll('"', '""')}"`;
+  }
+  return str;
 }
 
 async function writeInitialSeedRecords() {
@@ -723,10 +745,10 @@ function getCollisionKey(txn) {
 }
 
 /**
- * Process every PENDING_SYNC item in `sync_queue`:
- *  - Detects duplicate UPI UTR / voucher ID collisions against already-verified
- *    non-voided ledger entries (or earlier entries in the same batch).
- *  - Commits clean items as `VERIFIED` and drains them from `sync_queue`.
+ * Simulated sync flush across local IndexedDB `sync_queue` entries (no remote server):
+ *  - Detects duplicate UPI UTR / voucher ID collisions against locally verified
+ *    non-voided ledger entries (or earlier entries in the same simulated batch).
+ *  - Marks clean items as `VERIFIED` locally and drains them from `sync_queue`.
  *  - Marks colliding items as `CONFLICT` in both `ledger_txns` and `sync_queue`.
  *
  * @returns {Promise<{ synced: number, conflicts: number, skipped: number }>}

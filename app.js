@@ -20,6 +20,7 @@ import {
   buildSignedReceiptToken,
   computeEntryHash,
   ensureInitialSeed,
+  escapeCsvCell,
   evaluateOfflineUpiPolicy,
   exportLedgerSnapshot,
   findDuplicateUtr,
@@ -30,7 +31,7 @@ import {
   importLedgerSnapshot,
   injectMockConflict,
   markTransactionQueueForOnlineUpi,
-  RBI_OFFLINE_POLICY,
+  OFFLINE_UPI_POLICY,
   recordTransaction,
   resetDemoLedger,
   resolveConflict,
@@ -111,14 +112,14 @@ const I18N = {
     'banner.offlineMode': 'Offline Mode active — entries save to IndexedDB and queue as PENDING.',
     'banner.offlineSyncBlocked': 'Offline mode active — {count} item(s) queued in IndexedDB.',
     'banner.networkLost': 'Network lost — operating offline on IndexedDB.',
-    'banner.syncProcessed': 'Sync processed: {synced} synced, {conflicts} conflict(s) flagged.',
-    'banner.syncedClean': 'Synced {synced} queued transaction(s) cleanly.',
-    'banner.syncClear': 'Sync queue is clear. All entries verified.',
-    'banner.conflictResolved': 'Conflict resolved: {detail}.',
-    'banner.conflictLocal': 'Local entry synced',
+    'banner.syncProcessed': 'Simulated sync: {synced} reconciled locally, {conflicts} conflict(s) flagged.',
+    'banner.syncedClean': 'Simulated sync reconciled {synced} queued transaction(s) locally.',
+    'banner.syncClear': 'Simulated sync queue clear. All local entries verified.',
+    'banner.conflictResolved': 'Conflict resolved locally: {detail}.',
+    'banner.conflictLocal': 'Local entry marked synced (simulated)',
     'banner.conflictVoided': 'Duplicate voided (chain preserved)',
     'banner.txConflict': '{id} flagged as CONFLICT (duplicate reference).',
-    'banner.txSynced': 'Synced {id} · {type} {amount}',
+    'banner.txSynced': 'Simulated sync {id} · {type} {amount}',
     'banner.txPending': 'Queued offline (PENDING) · {id}',
     'banner.conflictInjectedNow': 'Conflict detected on {id} — click row or use Sync Queue to resolve.',
     'banner.conflictInjectedOffline': 'Conflicting entry {id} queued offline — sync to trigger detection.',
@@ -208,7 +209,7 @@ const I18N = {
     'modal.pass': 'PASS',
     'modal.fail': 'FAIL',
     'banner.receiptCopied': 'Copied signed ECDSA-P256 receipt token for {id}.',
-    'policy.alertTitle': 'RBI OFFLINE UPI POLICY',
+    'policy.alertTitle': 'OFFLINE UPI CAP GUARD',
     'policy.switchCash': 'Switch to CASH',
     'policy.queueOnline': 'Queue for Online UPI',
     'policy.queuedMarked': 'Marked: QUEUE_FOR_ONLINE_UPI',
@@ -219,16 +220,16 @@ const I18N = {
     'policy.pendingBreach': 'exceeds ₹2,000 pending offline UPI cap',
     'policy.dailyBreach': 'exceeds ₹4,000 daily offline UPI cap',
     'policy.alertDetail': 'Amount {amount} {reasons}. Switch to CASH or queue for online UPI.',
-    'policy.postSubmitDetail': '{id} ({amount}) saved offline above RBI UPI Lite X limits ({reasons}).',
-    'policy.armedDetail': 'Entry marked as QUEUE_FOR_ONLINE_UPI — excluded from offline UPI Lite X cap.',
+    'policy.postSubmitDetail': '{id} ({amount}) saved offline above local offline UPI caps ({reasons}).',
+    'policy.armedDetail': 'Entry marked as QUEUE_FOR_ONLINE_UPI — excluded from local offline UPI cap.',
     'policy.bannerQueuedOnline': '{id} marked as QUEUE_FOR_ONLINE_UPI.',
-    'policy.railSwitchedCash': 'Switched payment rail to CASH to stay compliant offline.',
+    'policy.railSwitchedCash': 'Switched payment rail to CASH for local recording.',
     'empty.noMatchTitle': 'No matching ledger entries',
     'empty.noMatchDesc': 'Adjust the active status filter or search query.',
     'empty.noTxTitle': 'No transactions recorded yet',
     'empty.noTxDesc': 'Use New Transaction above to issue credit or record a repayment.',
     'empty.queueTitle': 'Queue clear',
-    'empty.queueDesc': 'All local entries are verified and synced.',
+    'empty.queueDesc': 'All local entries are reconciled in simulated sync.',
     'empty.khataTitle': 'No khata accounts',
     'meta.entry': 'ENTRY',
     'meta.entries': 'ENTRIES',
@@ -337,14 +338,14 @@ const I18N = {
     'banner.offlineMode': 'ऑफ़लाइन मोड सक्रिय — प्रविष्टियाँ IndexedDB में बकाया के रूप में सहेजी जाएँगी।',
     'banner.offlineSyncBlocked': 'ऑफ़लाइन मोड सक्रिय — {count} प्रविष्टि(याँ) IndexedDB कतार में सुरक्षित हैं।',
     'banner.networkLost': 'नेटवर्क बंद — स्थानीय IndexedDB पर ऑफ़लाइन कार्य जारी है।',
-    'banner.syncProcessed': 'सिंक पूर्ण: {synced} सिंक हुए, {conflicts} टकराव चिह्नित।',
-    'banner.syncedClean': '{synced} लंबित लेनदेन सफलतापूर्वक सिंक हुए।',
-    'banner.syncClear': 'सिंक कतार खाली है। सभी प्रविष्टियाँ सत्यापित हैं।',
+    'banner.syncProcessed': 'सिम्युलेटेड सिंक पूर्ण: {synced} स्थानीय रूप से सिंक, {conflicts} टकराव चिह्नित।',
+    'banner.syncedClean': 'सिम्युलेटेड सिंक द्वारा {synced} लंबित लेनदेन स्थानीय रूप से सत्यापित हुए।',
+    'banner.syncClear': 'सिम्युलेटेड सिंक कतार खाली है। सभी स्थानीय प्रविष्टियाँ सत्यापित हैं।',
     'banner.conflictResolved': 'टकराव सुलझाया गया: {detail}।',
-    'banner.conflictLocal': 'स्थानीय प्रविष्टि सिंक की गई',
+    'banner.conflictLocal': 'स्थानीय प्रविष्टि सिंक चिह्नित (सिम्युलेटेड)',
     'banner.conflictVoided': 'डुप्लिकेट रद्द (चेन सुरक्षित)',
     'banner.txConflict': '{id} में टकराव पाया गया (डुप्लिकेट संदर्भ)।',
-    'banner.txSynced': 'सिंक हुआ {id} · {type} {amount}',
+    'banner.txSynced': 'सिम्युलेटेड सिंक {id} · {type} {amount}',
     'banner.txPending': 'ऑफ़लाइन कतारबद्ध (बकाया) · {id}',
     'banner.conflictInjectedNow': '{id} पर टकराव मिला — पंक्ति खोलें या सिंक कतार से सुलझाएँ।',
     'banner.conflictInjectedOffline': 'टकराव प्रविष्टि {id} ऑफ़लाइन कतारबद्ध — जाँच के लिए सिंक करें।',
@@ -434,7 +435,7 @@ const I18N = {
     'modal.pass': 'सफल',
     'modal.fail': 'विफल',
     'banner.receiptCopied': '{id} का हस्ताक्षरित ECDSA-P256 रसीद टोकन कॉपी हुआ।',
-    'policy.alertTitle': 'RBI ऑफ़लाइन UPI नीति',
+    'policy.alertTitle': 'ऑफ़लाइन UPI सीमा चेतावनी',
     'policy.switchCash': 'CASH में बदलें',
     'policy.queueOnline': 'ऑनलाइन UPI हेतु कतारबद्ध',
     'policy.queuedMarked': 'चिह्नित: QUEUE_FOR_ONLINE_UPI',
@@ -445,16 +446,16 @@ const I18N = {
     'policy.pendingBreach': '₹2,000 लंबित ऑफ़लाइन UPI सीमा से अधिक',
     'policy.dailyBreach': '₹4,000 दैनिक ऑफ़लाइन UPI सीमा से अधिक',
     'policy.alertDetail': 'राशि {amount} {reasons}। CASH चुनें या ऑनलाइन UPI हेतु कतारबद्ध करें।',
-    'policy.postSubmitDetail': '{id} ({amount}) RBI UPI Lite X सीमा से ऊपर सहेजा गया ({reasons})।',
-    'policy.armedDetail': 'प्रविष्टि QUEUE_FOR_ONLINE_UPI चिह्नित — ऑफ़लाइन UPI सीमा से बाहर।',
+    'policy.postSubmitDetail': '{id} ({amount}) स्थानीय ऑफ़लाइन UPI सीमा से ऊपर सहेजा गया ({reasons})।',
+    'policy.armedDetail': 'प्रविष्टि QUEUE_FOR_ONLINE_UPI चिह्नित — स्थानीय ऑफ़लाइन UPI सीमा से बाहर।',
     'policy.bannerQueuedOnline': '{id} को QUEUE_FOR_ONLINE_UPI के रूप में चिह्नित किया गया।',
-    'policy.railSwitchedCash': 'ऑफ़लाइन अनुपालन हेतु माध्यम CASH में बदला गया।',
+    'policy.railSwitchedCash': 'स्थानीय रिकॉर्डिंग हेतु माध्यम CASH में बदला गया।',
     'empty.noMatchTitle': 'कोई मिलान प्रविष्टि नहीं',
     'empty.noMatchDesc': 'स्थिति फ़िल्टर या खोज शब्द बदलकर देखें।',
     'empty.noTxTitle': 'अभी कोई लेनदेन दर्ज नहीं',
     'empty.noTxDesc': 'उधार देने या भुगतान दर्ज करने के लिए ऊपर नया लेनदेन भरें।',
     'empty.queueTitle': 'कतार खाली है',
-    'empty.queueDesc': 'सभी स्थानीय प्रविष्टियाँ सत्यापित और सिंक हैं।',
+    'empty.queueDesc': 'सभी स्थानीय प्रविष्टियाँ सिम्युलेटेड सिंक में अद्यतन हैं।',
     'empty.khataTitle': 'कोई खाता नहीं',
     'meta.entry': 'प्रविष्टि',
     'meta.entries': 'प्रविष्टियाँ',
@@ -2614,14 +2615,6 @@ function closeVerifyModal() {
   }
 }
 
-function escapeCsvCell(value) {
-  const str = String(value ?? '');
-  if (/[",\r\n]/.test(str)) {
-    return `"${str.replaceAll('"', '""')}"`;
-  }
-  return str;
-}
-
 function buildLedgerCsv(txns = []) {
   const headers = [
     'TX_ID',
@@ -2646,7 +2639,7 @@ function buildLedgerCsv(txns = []) {
       txn.borrowerName,
       txn.type,
       txn.rail,
-      Number(txn.amount || 0).toFixed(2),
+      Number(Number(txn.amount || 0).toFixed(2)),
       txn.reference || '',
       txn.syncStatus,
       txn.policyTag || '',
@@ -2830,11 +2823,11 @@ function formatPolicyReasons(breaches) {
 function renderPolicyMeter() {
   if (!el.policyCapValue || !el.policyCapFill || !el.policyCapBarWrap || !el.policyDailyValue) return;
   const policy = evaluateOfflineUpiPolicy(state.txns, {}, true);
-  const pct = Math.min(100, Math.round((policy.pendingExposure / RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX) * 100));
+  const pct = Math.min(100, Math.round((policy.pendingExposure / OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX) * 100));
 
   el.policyCapValue.textContent = `${formatINR(policy.pendingExposure)} / ₹2,000`;
   el.policyCapFill.style.width = `${pct}%`;
-  el.policyCapFill.className = `policy-meter__fill${policy.pendingExposure >= RBI_OFFLINE_POLICY.PENDING_EXPOSURE_MAX || policy.hasBreach ? ' policy-meter__fill--amber' : ''}`;
+  el.policyCapFill.className = `policy-meter__fill${policy.pendingExposure >= OFFLINE_UPI_POLICY.PENDING_EXPOSURE_MAX || policy.hasBreach ? ' policy-meter__fill--amber' : ''}`;
   el.policyCapBarWrap.setAttribute('aria-valuenow', String(Math.round(policy.pendingExposure)));
   el.policyDailyValue.textContent = `${t('policy.dailyPrefix')} ${formatINR(policy.dailyOfflineTotal)} / ₹4,000`;
 }

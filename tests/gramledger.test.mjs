@@ -12,15 +12,16 @@ import {
 } from '../agent.js';
 import {
   computeEntryHash,
+  escapeCsvCell,
   evaluateOfflineUpiPolicy,
   GENESIS_HASH,
-  RBI_OFFLINE_POLICY,
+  OFFLINE_UPI_POLICY,
 } from '../sync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-test('RBI UPI Lite X policy: ₹500 passes and ₹501 triggers PER_TXN_CAP', () => {
+test('Offline UPI caps: ₹500 passes and ₹501 triggers PER_TXN_CAP', () => {
   const pass500 = evaluateOfflineUpiPolicy([], { amount: 500, rail: 'UPI' }, true);
   assert.equal(pass500.hasBreach, false);
   assert.deepEqual(pass500.breaches, []);
@@ -28,10 +29,10 @@ test('RBI UPI Lite X policy: ₹500 passes and ₹501 triggers PER_TXN_CAP', () 
   const fail501 = evaluateOfflineUpiPolicy([], { amount: 501, rail: 'UPI' }, true);
   assert.equal(fail501.hasBreach, true);
   assert.ok(fail501.breaches.includes('PER_TXN_CAP'));
-  assert.equal(RBI_OFFLINE_POLICY.PER_TXN_MAX, 500);
+  assert.equal(OFFLINE_UPI_POLICY.PER_TXN_MAX, 500);
 });
 
-test('RBI UPI Lite X policy: ₹2,000 pending passes and ₹2,001 triggers PENDING_EXPOSURE_CAP', () => {
+test('Offline UPI caps: ₹2,000 pending passes and ₹2,001 triggers PENDING_EXPOSURE_CAP', () => {
   const todayIso = new Date().toISOString();
   const pendingSeed = [
     { id: 'TX-0001', rail: 'UPI', amount: 500, syncStatus: 'PENDING_SYNC', timestamp: todayIso },
@@ -53,7 +54,7 @@ test('RBI UPI Lite X policy: ₹2,000 pending passes and ₹2,001 triggers PENDI
   assert.deepEqual(fail2001.breaches, ['PENDING_EXPOSURE_CAP']);
 });
 
-test('RBI UPI Lite X policy: ₹4,000 daily passes and ₹4,001 triggers DAILY_CAP', () => {
+test('Offline UPI caps: ₹4,000 daily passes and ₹4,001 triggers DAILY_CAP', () => {
   const todayIso = new Date().toISOString();
   const settledToday3500 = [
     {
@@ -130,15 +131,15 @@ test('detectAnomalies flags >2.5x merchant mean outliers and ignores VOIDED txns
   assert.ok(anomalies[0].ratio > 2.5);
 });
 
-test('buildOfflinePlan and runAgentGoal route Health Check and RBI policy queries', async () => {
+test('buildOfflinePlan and runAgentGoal route Health Check and offline UPI cap queries', async () => {
   const healthPlan = buildOfflinePlan('HEALTH_CHECK');
   assert.deepEqual(
     healthPlan.map((s) => s.tool),
-    ['get_sync_status', 'verify_chain', 'find_anomalies', 'check_rbi_policy']
+    ['get_sync_status', 'verify_chain', 'find_anomalies', 'check_offline_upi_caps']
   );
 
-  const rbiPlan = buildOfflinePlan('Check RBI UPI Lite X cap limit');
-  assert.equal(rbiPlan[0].tool, 'check_rbi_policy');
+  const capPlan = buildOfflinePlan('Check offline UPI cap limit');
+  assert.equal(capPlan[0].tool, 'check_offline_upi_caps');
 
   const ts1 = new Date().toISOString();
   const hash1 = await computeEntryHash(
@@ -184,9 +185,24 @@ test('buildOfflinePlan and runAgentGoal route Health Check and RBI policy querie
 
   assert.equal(result.mode, 'OFFLINE');
   assert.equal(result.steps.length, 4);
-  assert.equal(result.steps[3].tool, 'check_rbi_policy');
+  assert.equal(result.steps[3].tool, 'check_offline_upi_caps');
   assert.match(result.steps[3].summary, /exceeds ₹500\/txn cap/);
   assert.ok(result.txChips.some((c) => c.txnId === 'TX-0001'));
+});
+
+test('escapeCsvCell neutralizes leading formula characters while keeping numbers numeric', () => {
+  assert.equal(escapeCsvCell(1250), '1250');
+  assert.equal(escapeCsvCell(-42.5), '-42.5');
+  assert.equal(escapeCsvCell(0), '0');
+
+  assert.equal(escapeCsvCell('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+  assert.equal(escapeCsvCell('+1+1'), "'+1+1");
+  assert.equal(escapeCsvCell('-100'), "'-100");
+  assert.equal(escapeCsvCell('@CMD'), "'@CMD");
+  assert.equal(escapeCsvCell('\tcmd'), "'\tcmd");
+  assert.equal(escapeCsvCell('\rcmd'), '"\'\rcmd"');
+  assert.equal(escapeCsvCell('=A1,"hi"'), '"\'=A1,""hi"""');
+  assert.equal(escapeCsvCell('Asha Devi'), 'Asha Devi');
 });
 
 test('manifest.webmanifest and sw.js CORE_ASSETS match on disk', () => {
