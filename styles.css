@@ -1,43 +1,43 @@
 /* ==========================================================================
-   GramLedger — Digital Bahi-Khata Design System
-   Deep red cloth header, cream ruled-paper ledger, navy ink,
-   green/amber confirmation stamps, pure CSS + inline SVG only.
+   GramLedger — Teal & Gold Digital Bahi-Khata Design System
+   Palette: Deep Teal (#0B4F4A), Marigold Gold (#FFB000), Mint Cream (#EAF7F0)
+   Clean white ruled-paper ledger, high-contrast teal ink, green/amber stamps.
    ========================================================================== */
 
 :root {
-  /* Cream Paper & Desk Surfaces */
-  --bg-canvas: #F3E9D2;
-  --bg-surface: #FFFDF5;
-  --bg-subtle: #F4EAD2;
-  --bg-hover: #FBF4E4;
-  --bg-scrim: rgba(20, 34, 74, 0.34);
+  /* Mint Cream & Ruled Ledger Paper Surfaces */
+  --bg-canvas: #EAF7F0;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #DCF0E6;
+  --bg-hover: #F3FAF6;
+  --bg-scrim: rgba(11, 79, 74, 0.34);
 
-  /* Traditional Bahi Cloth & Ruling Accents */
-  --cloth-red: #7A161E;
-  --cloth-red-hover: #641017;
-  --cloth-red-deep: #520C12;
-  --cloth-thread: #E6C16E;
-  --cloth-cream: #FFF8EC;
+  /* Brand Teal & Gold Accent Tokens */
+  --cloth-red: #0B4F4A;
+  --cloth-red-hover: #083C38;
+  --cloth-red-deep: #062D2A;
+  --cloth-thread: #FFB000;
+  --cloth-cream: #EAF7F0;
 
-  --paper-rule: #D3DFEE;
-  --khata-rule-red: #B8423F;
-  --border-hairline: #DFD2B7;
-  --border-strong: #BFA982;
+  --paper-rule: #C8E0D4;
+  --khata-rule-red: #0B4F4A;
+  --border-hairline: #BBD8CA;
+  --border-strong: #6EA195;
 
-  /* Navy Fountain Ink */
-  --ink-primary: #14224A;
-  --ink-secondary: #2B3E6B;
-  --ink-muted: #4B5D84;
-  --ink-on-dark: #FFFDF5;
+  /* High-Contrast Deep Teal Ledger Ink */
+  --ink-primary: #0B4F4A;
+  --ink-secondary: #1F4E49;
+  --ink-muted: #3D6863;
+  --ink-on-dark: #EAF7F0;
 
   /* Semantic Status & Stamps */
   --accent-emerald: #166534;
   --accent-emerald-bg: #F0FDF4;
   --accent-emerald-border: #86EFAC;
 
-  --accent-amber: #92400E;
+  --accent-amber: #7C4A00;
   --accent-amber-bg: #FFFBEB;
-  --accent-amber-border: #F59E0B;
+  --accent-amber-border: #FFB000;
 
   --status-red: #991B1B;
   --status-red-bg: #FEF2F2;
@@ -128,7 +128,7 @@ body.drawer-open {
 }
 
 /* ==========================================================================
-   1. Deep Red Cloth-Style Bahi-Khata Header
+   1. Deep Teal Bahi-Khata Header (#0B4F4A, #FFB000, #EAF7F0)
    ========================================================================== */
 
 .instrument-bar {
@@ -139,21 +139,21 @@ body.drawer-open {
   background-image:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 248, 236, 0.04) 0px,
-      rgba(255, 248, 236, 0.04) 1px,
+      rgba(234, 247, 240, 0.04) 0px,
+      rgba(234, 247, 240, 0.04) 1px,
       transparent 1px,
       transparent 4px
     ),
     repeating-linear-gradient(
       -45deg,
-      rgba(20, 34, 74, 0.1) 0px,
-      rgba(20, 34, 74, 0.1) 1px,
+      rgba(6, 45, 42, 0.14) 0px,
+      rgba(6, 45, 42, 0.14) 1px,
       transparent 1px,
       transparent 4px
     );
-  border-top: 2px solid var(--cloth-thread);
+  border-top: 3px solid var(--cloth-thread);
   border-bottom: 3px solid var(--cloth-red-deep);
-  box-shadow: inset 0 -1px 0 rgba(230, 193, 110, 0.55);
+  box-shadow: inset 0 -1px 0 rgba(255, 176, 0, 0.55);
   color: var(--cloth-cream);
 }
 
@@ -172,36 +172,41 @@ body.drawer-open {
 .brand-cluster {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
   min-width: 0;
+  max-width: 100%;
 }
 
-.brand-mark {
+.brand-plate {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px var(--space-3);
+  padding: 4px 10px;
+  background-color: #EAF7F0;
+  border: 1.5px solid var(--cloth-thread);
+  border-radius: var(--radius-sm);
+  max-width: 100%;
+}
+
+.brand-heading {
+  margin: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  background-color: var(--cloth-red-deep);
-  border: 1.5px solid var(--cloth-thread);
-  color: var(--cloth-cream);
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
+  line-height: 0;
 }
 
-.brand-title {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-  line-height: 1.2;
-  color: var(--cloth-cream);
+.brand-logo {
+  display: block;
+  width: auto;
+  height: 44px;
+  max-width: 100%;
 }
 
 .brand-meta {
-  display: block;
+  display: inline-block;
   font-size: 0.6875rem;
-  color: #F7DFB0;
+  font-weight: 700;
+  color: var(--ink-secondary);
 }
 
 .instrument-controls {
@@ -213,22 +218,28 @@ body.drawer-open {
 
 .instrument-bar .btn {
   background-color: var(--cloth-cream);
-  border-color: #D8C5A0;
+  border-color: var(--border-strong);
   color: var(--ink-primary);
 }
 
 .instrument-bar .btn:hover:not(:disabled) {
-  background-color: var(--bg-subtle);
+  background-color: var(--bg-surface);
 }
 
 .instrument-bar .btn--primary {
-  background-color: var(--ink-primary);
-  border-color: var(--cloth-thread);
-  color: var(--ink-on-dark);
+  background-color: var(--cloth-thread);
+  border-color: var(--cloth-red-deep);
+  color: #073834;
 }
 
 .instrument-bar .btn--primary:hover:not(:disabled) {
-  background-color: #1F3268;
+  background-color: #E59E00;
+}
+
+.instrument-bar .btn--primary .kbd-hint {
+  background-color: var(--cloth-red);
+  border-color: var(--cloth-red-deep);
+  color: var(--cloth-cream);
 }
 
 .instrument-bar :focus-visible {
@@ -242,7 +253,7 @@ body.drawer-open {
 .lang-toggle {
   display: inline-flex;
   align-items: center;
-  border: 1px solid #D8C5A0;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background-color: var(--cloth-cream);
   overflow: hidden;
@@ -337,7 +348,7 @@ html[lang="hi"] .status-badge {
 
 .status-stamp.status-badge--emerald {
   color: #14532D;
-  background-color: rgba(22, 101, 52, 0.07);
+  background-color: #F0FDF4;
   border: 1.5px solid #166534;
   outline: 1px solid rgba(22, 101, 52, 0.28);
   outline-offset: -3px;
@@ -345,9 +356,9 @@ html[lang="hi"] .status-badge {
 }
 
 .status-stamp.status-badge--amber {
-  color: #92400E;
-  background-color: rgba(180, 83, 9, 0.08);
-  border: 1.5px dashed #B45309;
+  color: #7C4A00;
+  background-color: #FFFBEB;
+  border: 1.5px dashed #8A5A00;
   transform: rotate(0.6deg);
 }
 
@@ -397,7 +408,7 @@ html[lang="hi"] .status-badge {
 }
 
 .btn--primary:hover:not(:disabled) {
-  background-color: #1F3268;
+  background-color: var(--cloth-red-hover);
 }
 
 .btn--emerald {
@@ -436,8 +447,8 @@ html[lang="hi"] .status-badge {
 }
 
 .btn--primary .kbd-hint {
-  background-color: #243873;
-  border-color: #49609E;
+  background-color: var(--cloth-red-deep);
+  border-color: var(--border-strong);
   color: var(--ink-on-dark);
 }
 
@@ -737,13 +748,13 @@ html[lang="hi"] .field__label {
 }
 
 [data-tx-type="REPAYMENT"].is-active-mode {
-  background-color: var(--ink-primary);
+  background-color: var(--cloth-thread);
   border-color: var(--ink-primary);
-  color: var(--ink-on-dark);
+  color: #073834;
 }
 
 [data-tx-type="REPAYMENT"].is-active-mode:hover:not(:disabled) {
-  background-color: #1F3268;
+  background-color: #E59E00;
 }
 
 [data-tx-type="REPAYMENT"]:not(.is-active-mode) {
@@ -929,8 +940,8 @@ html[lang="hi"] .field__label {
 }
 
 .tab-btn[aria-selected="true"] {
-  color: var(--cloth-red);
-  border-bottom-color: var(--cloth-red);
+  color: var(--ink-primary);
+  border-bottom-color: var(--cloth-thread);
 }
 
 .search-box {
@@ -958,8 +969,8 @@ html[lang="hi"] .field__label {
   background-color: var(--bg-surface);
   background-image: linear-gradient(
     to right,
-    rgba(184, 66, 63, 0.16) 0px,
-    rgba(184, 66, 63, 0.16) 4px,
+    rgba(11, 79, 74, 0.14) 0px,
+    rgba(11, 79, 74, 0.14) 4px,
     transparent 4px
   );
 }
@@ -1765,19 +1776,33 @@ html[lang="hi"] .field__label {
   background-image:
     repeating-linear-gradient(
       45deg,
-      rgba(255, 248, 236, 0.04) 0px,
-      rgba(255, 248, 236, 0.04) 1px,
+      rgba(234, 247, 240, 0.04) 0px,
+      rgba(234, 247, 240, 0.04) 1px,
       transparent 1px,
       transparent 4px
     );
-  border-top: 2px solid var(--cloth-thread);
+  border-top: 3px solid var(--cloth-thread);
   border-bottom: 3px solid var(--cloth-red-deep);
   padding: var(--space-3) var(--space-4);
   color: var(--cloth-cream);
 }
 
+.confirm-header-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.confirm-header-icon {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--cloth-thread);
+}
+
 .confirm-screen__header .cell-meta {
-  color: #F7DFB0;
+  color: #EAF7F0;
 }
 
 .confirm-screen__head-inner {
@@ -1804,10 +1829,10 @@ html[lang="hi"] .field__label {
   width: 100%;
   max-width: 680px;
   margin: 0 auto;
-  padding: var(--space-4);
+  padding: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .confirm-card {
@@ -1820,7 +1845,7 @@ html[lang="hi"] .field__label {
 }
 
 .confirm-summary-grid {
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-1) var(--space-3);
   display: flex;
   flex-direction: column;
 }
@@ -1829,9 +1854,9 @@ html[lang="hi"] .field__label {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   flex-wrap: wrap;
-  padding: 9px 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--paper-rule);
 }
 
@@ -1851,39 +1876,39 @@ html[lang="hi"] .field__label {
 }
 
 .confirm-consent-box {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   border-top: 2px double var(--khata-rule-red);
   background-color: var(--bg-subtle);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .confirm-consent-hi,
 .confirm-consent-en {
   margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.55;
+  font-size: 0.8125rem;
+  line-height: 1.45;
   color: var(--ink-primary);
 }
 
 .confirm-consent-en {
   color: var(--ink-secondary);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 
 .confirm-pad-wrap {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   background-color: var(--bg-surface);
 }
 
 .confirm-sig-pad {
   display: block;
   width: 100%;
-  height: 180px;
+  height: 140px;
   background-color: var(--bg-surface);
   border: 1.5px solid var(--border-strong);
   border-radius: var(--radius-xs);
@@ -1974,7 +1999,7 @@ html[lang="hi"] .field__label {
 .khata-dock-btn--credit {
   background-color: var(--cloth-red);
   border: 1.5px solid var(--cloth-red-deep);
-  box-shadow: inset 0 1px 0 rgba(230, 193, 110, 0.45);
+  box-shadow: inset 0 2px 0 var(--cloth-thread);
   color: var(--cloth-cream);
 }
 
@@ -1983,13 +2008,13 @@ html[lang="hi"] .field__label {
 }
 
 .khata-dock-btn--repay {
-  background-color: var(--bg-surface);
+  background-color: var(--cloth-thread);
   border: 1.5px solid var(--ink-primary);
-  color: var(--ink-primary);
+  color: #073834;
 }
 
 .khata-dock-btn--repay:hover:not(:disabled) {
-  background-color: var(--bg-hover);
+  background-color: #E59E00;
 }
 
 .khata-dock-btn:focus-visible {
@@ -2056,6 +2081,29 @@ html[lang="hi"] .field__label {
    ========================================================================== */
 
 @media (max-width: 639px) {
+  .app-shell {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .telemetry-cell {
+    padding: 8px 12px;
+  }
+
+  .telemetry-cell:first-child .telemetry-value {
+    font-size: 1.5rem;
+  }
+
+  .panel__header,
+  .ledger-toolbar,
+  .receipt-banner {
+    padding: 8px 12px;
+  }
+
+  .ledger-toolbar {
+    gap: 8px;
+  }
+
   .instrument-controls {
     width: 100%;
     display: grid;
@@ -2103,6 +2151,15 @@ html[lang="hi"] .field__label {
 @media (min-width: 640px) {
   .app-shell {
     padding: var(--space-4);
+  }
+
+  .confirm-screen__body {
+    padding: var(--space-4);
+    gap: var(--space-4);
+  }
+
+  .confirm-sig-pad {
+    height: 180px;
   }
 
   .kbd-hint {
@@ -2291,15 +2348,13 @@ html[lang="hi"] .field__label {
     box-shadow: none;
   }
 
-  .brand-title,
-  .brand-meta {
-    color: #000000 !important;
+  .brand-plate {
+    background-color: #FFFFFF !important;
+    border-color: #000000 !important;
   }
 
-  .brand-mark {
-    background-color: #FFFFFF;
-    border-color: #000000;
-    color: #000000;
+  .brand-meta {
+    color: #000000 !important;
   }
 
   .instrument-controls,

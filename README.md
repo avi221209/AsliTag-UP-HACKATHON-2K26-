@@ -1,15 +1,19 @@
+<p>
+  <img src="./assets/gramledger-logo-teal.svg" alt="GramLedger — हर उधार का साफ़ हिसाब" width="320">
+</p>
+
 # GramLedger
 
 [![GramLedger CI](https://github.com/avi221209/GramLedger-UP-HACKATHON-2026-/actions/workflows/ci.yml/badge.svg)](https://github.com/avi221209/GramLedger-UP-HACKATHON-2026-/actions/workflows/ci.yml)
 
-Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA-256 chaining, device ECDSA P-256 signatures, and bilingual Hindi/English customer confirmations — **Live Demo:** https://gramledger.netlify.app/
+Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA-256 chaining, device ECDSA P-256 signatures, and bilingual Hindi/English customer confirmations — **Live Demo:** https://gramledger.netlify.app/ (brand icon: [`assets/gramledger-icon-teal.svg`](./assets/gramledger-icon-teal.svg), full wordmark: [`assets/gramledger-logo-teal.svg`](./assets/gramledger-logo-teal.svg)).
 
 ---
 
 ## Problem & Intended User
 
 - **Intended Users:** Rural micro-credit shopkeepers, dairy/input vendors, village field agents, and small-ticket borrowers working in low- or zero-connectivity areas (Hack Uttar Pradesh 2026 submission).
-- **Problem:** When mobile data drops mid-transaction, paper khatas invite silent post-entry disputes, duplicate UPI reference entries, and zero cryptographic proof that an entry or customer confirmation existed untouched when connectivity returns. GramLedger opens directly into a sunlit, tabular passbook tool (`#F7F7F5` canvas, `1px` hairline borders, `tabular-nums` monospace figures) that operates entirely offline in browser `IndexedDB` and Web Crypto with zero external libraries or CDNs.
+- **Problem:** When mobile data drops mid-transaction, paper khatas invite silent post-entry disputes, duplicate UPI reference entries, and zero cryptographic proof that an entry or customer confirmation existed untouched when connectivity returns. GramLedger opens directly into a high-contrast digital Bahi-Khata passbook (`#EAF7F0` mint-cream canvas, `#0B4F4A` forest-teal header/ink, `#FFB000` marigold highlights, `tabular-nums` monospace figures) that operates entirely offline in browser `IndexedDB` and Web Crypto with zero external libraries or CDNs.
 
 ---
 
@@ -26,7 +30,7 @@ Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA
 
 ```mermaid
 flowchart TD
-    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v17)"]
+    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v19)"]
     UI --> Form["Entry Form & Duplicate UTR / Offline UPI Cap Guards"]
     UI --> Confirm["Full-Screen Customer Confirmation & Canvas Pad"]
     UI --> CopilotUI["Ledger Copilot Drawer (EN / हिं)"]

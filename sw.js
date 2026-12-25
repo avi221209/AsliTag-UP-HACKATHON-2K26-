@@ -5,7 +5,7 @@
  * reliably even when device connectivity drops before a page reload.
  */
 
-const CACHE_VERSION = 'gramledger-cache-v17';
+const CACHE_VERSION = 'gramledger-cache-v19';
 
 const CORE_ASSETS = [
   './',
@@ -17,6 +17,8 @@ const CORE_ASSETS = [
   './db.js',
   './sync.js',
   './manifest.webmanifest',
+  './assets/gramledger-icon-teal.svg',
+  './assets/gramledger-logo-teal.svg',
 ];
 
 self.addEventListener('install', (event) => {

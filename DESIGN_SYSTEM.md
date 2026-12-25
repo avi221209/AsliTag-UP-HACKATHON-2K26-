@@ -1,43 +1,36 @@
-# GramLedger Design System (Digital Bahi-Khata)
+# GramLedger Design System (Teal Digital Bahi-Khata)
 
 **Project:** GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger (Hack Uttar Pradesh 2026)  
-**Aesthetic Direction:** Traditional Indian *Bahi-Khata* ledger cover & ruled khata paper rendered as a crisp, high-contrast, utilitarian mobile-first financial register.
+**Aesthetic Direction:** High-contrast Indian *Bahi-Khata* digital ledger using Deep Forest Teal (`#0B4F4A`), Marigold Gold (`#FFB000`), and Mint Cream (`#EAF7F0`).
 
 ---
 
-## 1. Visual Principles & Constraints
+## 1. Brand Assets & Principles
 
-1. **Deep Red Cloth Cover Header (`header.instrument-bar`):** Deep crimson woven cloth aesthetic (`#7A161E`) bound with a cream/gold stitched hem (`#E6C16E`) and crisp parchment header controls (`#FFF8EC`).
-2. **Cream Ruled-Paper Ledger & Navy Fountain Ink:** Warm desk canvas (`#F3E9D2`), cream ruled ledger sheets (`#FFFDF5`), subtle horizontal ink rulings (`#D3DFEE`), crimson double column dividers (`#B8423F`), and high-contrast deep navy ink (`#14224A`).
-3. **Name Left, Amount Right Column:** Every passbook line renders borrower identity and status on the left side and rupee figures right-aligned inside a red-ruled right column using `tabular-nums` monospace.
-4. **Ink-Stamped Customer Confirmations:** `CONFIRMED` credit entries carry a green ink rubber stamp (`#166534`), and `UNCONFIRMED` entries carry a dashed amber ink stamp (`#92400E` / `#B45309`).
-5. **Bottom Thumb Dock (`khata-bottom-dock`):** Persistent dual `54px` (`>=44px`) bottom buttons (**उधार दें / Give Credit** and **पैसे मिले / Got Payment**) open the existing voucher entry form (`#ledger-entry-form`).
-6. **Zero Dependencies:** Pure CSS and minimal inline `<svg>` only — zero external icon fonts, CDNs, raster images, glassmorphism, or dark glowing cards.
+1. **Brand Mark & Wordmark:** Uses [`assets/gramledger-icon-teal.svg`](./assets/gramledger-icon-teal.svg) (favicon, manifest, confirmation header) and [`assets/gramledger-logo-teal.svg`](./assets/gramledger-logo-teal.svg) (header wordmark on high-contrast `#EAF7F0` plate and README).
+2. **Deep Teal Header (`header.instrument-bar`):** `#0B4F4A` woven band framed with a `#FFB000` marigold highlight strip and `#EAF7F0` controls.
+3. **Mint-Cream & White Ruled Ledger:** `#EAF7F0` canvas, `#FFFFFF` ruled ledger rows (`#C8E0D4` horizontal rules), double vertical `#0B4F4A` right amount column divider, and deep `#0B4F4A` ledger ink (`9.41:1` contrast).
+4. **Name Left, Amount Right Column:** Borrower identity and status stamps appear on the left; rupee amounts align right inside the ruled right column in `tabular-nums` monospace.
+5. **Ink-Stamped Confirmations:** `CONFIRMED` uses a green ink rubber stamp (`#166534` on `#F0FDF4`); `UNCONFIRMED` uses an amber stamp (`#7C4A00` ink on `#FFFBEB` with `#8A5A00` dashed border).
+6. **Bottom Thumb Dock (`khata-bottom-dock`):** Fixed `54px` buttons (**उधार दें / Give Credit** in `#0B4F4A`/`#EAF7F0` and **पैसे मिले / Got Payment** in `#FFB000`/`#073834`) open the existing voucher form.
 
 ---
 
-## 2. Color Tokens
+## 2. Color Tokens & Verified WCAG Contrast
 
-| Token | Hex | Role |
+| Token / Purpose | Hex | Contrast Pairing |
 | :--- | :--- | :--- |
-| `--bg-canvas` | `#F3E9D2` | Warm desk surface behind ledger book |
-| `--bg-surface` | `#FFFDF5` | Cream ruled ledger paper panels & rows |
-| `--bg-subtle` | `#F4EAD2` | Summary header bands & dock background |
-| `--cloth-red` | `#7A161E` | Deep red cloth-style top bar & Give Credit CTA |
-| `--cloth-thread` | `#E6C16E` | Stitched brass/gold book-binding edge |
-| `--paper-rule` | `#D3DFEE` | Ruled horizontal ledger ink lines |
-| `--khata-rule-red` | `#B8423F` | Vertical khata margin & right amount column rule |
-| `--ink-primary` | `#14224A` | Deep navy primary fountain ink (names & amounts) |
-| `--ink-secondary` | `#2B3E6B` | Secondary navy metadata & column labels |
-| `--accent-emerald` | `#166534` | `CONFIRMED` green ink stamp & Online/Synced status |
-| `--accent-amber` | `#92400E` | `UNCONFIRMED` amber ink stamp & Offline/Pending status |
-| `--status-red` | `#991B1B` | Conflict diffs & verification failure alerts |
+| `--bg-canvas` | `#EAF7F0` | Mint cream background canvas |
+| `--bg-surface` | `#FFFFFF` | Clean ledger paper (`#0B4F4A` ink = `9.41:1`) |
+| `--brand-teal` / `--ink-primary` | `#0B4F4A` | `#0B4F4A` on `#EAF7F0` (`8.54:1`), on `#FFB000` (`5.14:1`) |
+| `--accent-gold` | `#FFB000` | `#073834` ink on `#FFB000` (`7.06:1`) |
+| `--accent-emerald` | `#166534` | `CONFIRMED` green ink stamp on `#F0FDF4` (`6.81:1`) |
+| `--accent-amber` | `#7C4A00` | `UNCONFIRMED` amber stamp on `#FFFBEB` (`7.14:1`) |
 
 ---
 
-## 3. Touch Targets, Typography & Book-Page Signing
+## 3. Touch Targets, Hindi Readability & Book-Page Signing
 
-- **Minimum Interactive Size:** All buttons, header controls, language toggles (`EN | हिं`), filter tabs, interactive chips, and inputs maintain `min-height: 44px` (`54px` on the primary bottom action dock).
-- **Devanagari Readability:** `html[lang="hi"]` applies `line-height: 1.65` with unclipped label wrapping and `0` letter-spacing distortion.
-- **Rupee & Hash Precision:** Strict `tabular-nums` monospace (`--font-mono`) on all currency amounts, TX IDs, timestamps, and cryptographic digests.
-- **Signature Screen (`#customer-confirm-screen`):** Styled like signing an open page in the physical ledger—red cloth header, crimson margin line, ruled summary rows, and a ruled cream `<canvas>` signature pad capturing navy ink strokes.
+- **Minimum Target Height:** All buttons, header controls, language switches (`EN | हिं`), filter tabs, interactive chips, and inputs maintain `min-height: 44px` (`54px` bottom dock).
+- **Devanagari Typography:** `html[lang="hi"]` enforces `line-height: 1.65` with unclipped label wrapping.
+- **Book-Page Signature Screen:** `#customer-confirm-screen` frames `#confirm-sig-pad` with `#0B4F4A` double left margins and `#CBE3D7` ruled ink lines, capturing `#073330` teal pen strokes.

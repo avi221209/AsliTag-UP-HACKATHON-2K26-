@@ -1663,6 +1663,7 @@ async function openInspector(txnId) {
   };
 
   el.drawerBackdrop.hidden = false;
+  el.drawer.inert = false;
   requestAnimationFrame(() => {
     if (state.copilotOpen) closeCopilotDrawer();
     el.drawerBackdrop.classList.add('is-open');
@@ -1681,6 +1682,7 @@ function closeInspector() {
   state.selectedTxnId = null;
   el.drawer.classList.remove('is-open');
   el.drawer.setAttribute('aria-hidden', 'true');
+  el.drawer.inert = true;
   renderLedgerTable();
   if (!state.copilotOpen) {
     el.drawerBackdrop.classList.remove('is-open');
@@ -1688,7 +1690,6 @@ function closeInspector() {
     setTimeout(() => {
       if (!state.selectedTxnId && !state.copilotOpen) el.drawerBackdrop.hidden = true;
     }, 125);
-    el.copilotToggleBtn?.focus();
   }
 }
 
@@ -1947,6 +1948,7 @@ function openCopilotDrawer() {
   }
 
   el.drawerBackdrop.hidden = false;
+  el.copilotDrawer.inert = false;
   requestAnimationFrame(() => {
     el.drawerBackdrop.classList.add('is-open');
     el.copilotDrawer.classList.add('is-open');
@@ -1968,6 +1970,7 @@ function closeCopilotDrawer() {
   el.copilotToggleBtn?.setAttribute('aria-expanded', 'false');
   el.copilotDrawer.classList.remove('is-open');
   el.copilotDrawer.setAttribute('aria-hidden', 'true');
+  el.copilotDrawer.inert = true;
   if (!state.selectedTxnId) {
     el.drawerBackdrop.classList.remove('is-open');
     document.body.classList.remove('drawer-open');
@@ -2902,7 +2905,7 @@ async function resolveActiveSwCacheLabel() {
       // Ignore restricted cache storage access
     }
   }
-  return 'gramledger-cache-v17';
+  return 'gramledger-cache-v19';
 }
 
 function getSigCanvasContext() {
@@ -2926,12 +2929,12 @@ function resetSignaturePadCanvas() {
   canvas.height = Math.round(cssHeight * dpr);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.scale(dpr, dpr);
-  ctx.fillStyle = '#FFFDF5';
+  ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, cssWidth, cssHeight);
 
-  // Cream Bahi-Khata ruled paper lines + double crimson vertical margin rule
+  // Teal & mint ruled ledger paper lines + double vertical khata margin rule
   ctx.save();
-  ctx.strokeStyle = '#D6E0EE';
+  ctx.strokeStyle = '#CBE3D7';
   ctx.lineWidth = 1;
   for (let y = 28; y < cssHeight - 12; y += 28) {
     ctx.beginPath();
@@ -2940,7 +2943,7 @@ function resetSignaturePadCanvas() {
     ctx.stroke();
   }
 
-  ctx.strokeStyle = '#C85E5A';
+  ctx.strokeStyle = '#0B4F4A';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(22, 0);
@@ -2950,7 +2953,7 @@ function resetSignaturePadCanvas() {
   ctx.stroke();
 
   // Signature baseline guide
-  ctx.strokeStyle = 'rgba(184, 66, 63, 0.5)';
+  ctx.strokeStyle = 'rgba(11, 79, 74, 0.45)';
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
@@ -2993,7 +2996,7 @@ function setupSignaturePad() {
     drawing = true;
     lastX = pt.x;
     lastY = pt.y;
-    ctx.strokeStyle = '#14224A';
+    ctx.strokeStyle = '#073330';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
