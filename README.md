@@ -1,5 +1,9 @@
 # GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger
 
+[![GramLedger CI](https://github.com/avi221209/AsliTag-UP-HACKATHON-2K26-/actions/workflows/ci.yml/badge.svg)](https://github.com/avi221209/AsliTag-UP-HACKATHON-2K26-/actions/workflows/ci.yml)
+
+**Live Demo:** https://gramledger.netlify.app/
+
 **Hack Uttar Pradesh 2026** submission (housed in the `AsliTag-UP-HACKATHON-2K26-` repository). Built strictly with vanilla HTML5, CSS3, and modular ES6+ JavaScript—zero UI frameworks, zero external icon packs, and zero CDN dependencies.
 
 ## Architecture
@@ -12,7 +16,7 @@
    - Deterministic Web Crypto API chaining (`SHA-256(previousHash | canonicalPayload | timestamp)`) anchored to a 64-zero genesis hash.
    - Serialized queue execution (`withEngineLock`), full-chain verification (`verifyHashChain`), 1-click tamper simulation & restore, duplicate-UTR conflict detection (`Keep Local` / `Void Duplicate` preserving historical hashes), and schema + chain-verified JSON export/import.
 3. **Cache-First Offline PWA ([sw.js](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/sw.js), [manifest.webmanifest](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/manifest.webmanifest))**
-   - Cache-first Service Worker (`gramledger-cache-v6`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
+   - Cache-first Service Worker (`gramledger-cache-v9`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
 4. **Hybrid Offline + Online Ledger Copilot ([agent.js](file:///e:/Plugins/Get%20Shit%20Done/UP%20HACKATHON%202K26/agent.js))**
    - **Offline Agent (default):** English & Hindi/Hinglish natural-language transaction parser (`"Asha Devi 1500 upi UTR998811"` -> 1-click `Fill Entry Form`), live IndexedDB Q&A with clickable TX chips opening the Inspector Drawer, and `>2.5x` merchant-mean anomaly checks.
    - **Online Agent (optional):** Stores endpoint URL and API key strictly in `sessionStorage`, falling back automatically to the Offline Agent on timeout or error.
@@ -30,6 +34,7 @@
 4. `prepare_entry` (read-only) — Parses English, Hindi, or Hinglish text into a transaction draft (`pendingApproval`) without writing to IndexedDB.
 5. `get_sync_status` (read-only) — Inspects `sync_queue`, current online/offline mode, and pending/conflict counts.
 6. `propose_resolve_conflict` (`mutatesState: true`) — Builds a conflict resolution proposal (`VOID_DUPLICATE` or `KEEP_LOCAL`) as a `pendingApproval` payload.
+7. `check_rbi_policy` (read-only) — Evaluates offline UPI entries against RBI UPI Lite X caps (`₹500/txn`, `₹2,000` pending exposure, `₹4,000` daily cap).
 
 **Human-in-the-Loop Approval Rule:** Any state-changing draft (`CREATE_ENTRY` from `prepare_entry` or `RESOLVE_CONFLICT` from `propose_resolve_conflict`) never auto-writes to IndexedDB inside the agent loop. It surfaces an explicit approval card in the Copilot drawer requiring the operator to click **Approve & Execute** (or **Dismiss**).
 
@@ -52,10 +57,14 @@
 4. **Tamper Detection & Reset (`0:40–0:55`):** Open any row in the Inspector Drawer, click **Simulate Tamper** (`Chain Integrity` flips to `BROKEN AT TX-xxxx`), then click **Restore Record** (`VALID`).
 5. **Hindi & Print (`0:55–1:00`):** Click **हिं** in the header to demonstrate full Hindi UI/banner localization, and use **Reset Demo Data** in the ledger footer between jury runs.
 
-## Running Locally
+## Running Locally & Testing
 
 ```bash
 npx serve .
 # or
 python -m http.server 8080
+
+# Syntax & zero-dependency unit tests
+node --check db.js && node --check sync.js && node --check agent.js && node --check app.js && node --check sw.js
+node --test tests/gramledger.test.mjs
 ```

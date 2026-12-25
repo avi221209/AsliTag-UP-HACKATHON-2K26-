@@ -240,6 +240,7 @@ function recomputeMerchantRecord(merchant, merchantTxns) {
  * @param {string} params.hash
  * @param {'PENDING_SYNC'|'VERIFIED'|'CONFLICT'} params.syncStatus
  * @param {string} [params.originNode]
+ * @param {string} [params.idempotencyKey]
  * @param {Record<string, any> | null} [params.devicePubKeyJwk]
  * @param {string | null} [params.signatureB64]
  * @param {boolean} [params.createdOffline]
@@ -289,6 +290,7 @@ export async function commitLedgerTransaction(params) {
     previousHash: params.previousHash,
     hash: params.hash,
     shortHash: params.hash.slice(0, 8),
+    idempotencyKey: params.idempotencyKey || globalThis.crypto?.randomUUID?.() || `idem-${params.id}-${params.seq}`,
     devicePubKeyJwk: params.devicePubKeyJwk || null,
     signatureB64: params.signatureB64 || null,
     createdOffline: Boolean(params.createdOffline),
@@ -317,6 +319,7 @@ export async function commitLedgerTransaction(params) {
       borrowerName: merchant.name,
       reference: txnRecord.reference,
       shortHash: txnRecord.shortHash,
+      idempotencyKey: txnRecord.idempotencyKey,
       amount: txnRecord.amount,
       type: txnRecord.type,
       rail: txnRecord.rail,

@@ -168,6 +168,21 @@
                 </div>
               </div>
 
+              <div id="dup-utr-alert" class="policy-alert" role="status" aria-live="polite" hidden>
+                <div class="policy-alert__body">
+                  <strong class="mono" data-i18n="dup.alertTitle">DUPLICATE UTR GUARD</strong>
+                  <span id="dup-utr-message"></span>
+                </div>
+                <div class="policy-alert__actions">
+                  <button id="dup-utr-log-anyway-btn" type="button" class="btn btn--sm btn--primary" data-i18n="dup.logAnyway">
+                    Log Anyway
+                  </button>
+                  <button id="dup-utr-dismiss-btn" type="button" class="btn btn--sm" data-i18n="dup.dismiss">
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+
               <div id="rbi-policy-alert" class="policy-alert" role="status" aria-live="polite" hidden>
                 <div class="policy-alert__body">
                   <strong class="mono" data-i18n="policy.alertTitle">RBI OFFLINE UPI POLICY</strong>
@@ -198,6 +213,7 @@
             <div class="panel__actions">
               <span id="ledger-row-count" class="cell-meta mono">0 ENTRIES</span>
               <button id="export-json-btn" type="button" class="btn btn--sm" data-i18n="btn.exportJson">Export JSON</button>
+              <button id="export-csv-btn" type="button" class="btn btn--sm" data-i18n="btn.exportCsv">Export CSV</button>
               <button id="import-json-btn" type="button" class="btn btn--sm" data-i18n="btn.importJson">Import JSON</button>
               <button id="verify-receipt-btn" type="button" class="btn btn--sm" data-i18n="btn.verifyReceipt">Verify Receipt</button>
               <button id="print-passbook-btn" type="button" class="btn btn--sm" data-i18n="btn.print">Print</button>
@@ -248,6 +264,7 @@
           <div class="panel__footer panel__footer--split">
             <span data-i18n="ledger.footerHint">Click any ledger row to inspect its SHA-256 chain block, sync payload, or conflict diff.</span>
             <div class="footer-tools">
+              <button id="diagnostics-btn" type="button" class="btn btn--sm" data-i18n="btn.diagnostics">Diagnostics</button>
               <button id="reset-demo-btn" type="button" class="btn btn--sm" data-i18n="btn.resetDemo">Reset Demo Data</button>
               <span id="reset-confirm-group" class="footer-tools" hidden>
                 <button id="reset-confirm-btn" type="button" class="btn btn--sm btn--primary" data-i18n="btn.confirmReset">Confirm Reset?</button>
@@ -513,6 +530,26 @@
       </div>
       <div id="verify-receipt-result" class="verify-result" aria-live="polite" hidden></div>
     </form>
+  </div>
+
+  <!-- Live System & Crypto Diagnostics Modal -->
+  <div id="diagnostics-modal-backdrop" class="modal-backdrop" hidden></div>
+  <div
+    id="diagnostics-modal"
+    class="modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="diagnostics-modal-title"
+    hidden
+  >
+    <header class="modal__header">
+      <h2 id="diagnostics-modal-title" class="drawer__title" data-i18n="diag.title">System &amp; Crypto Diagnostics</h2>
+      <button id="diagnostics-modal-close-btn" type="button" class="btn btn--sm" aria-label="Close diagnostics">
+        <span data-i18n="btn.close">Close</span>
+        <kbd class="kbd-hint">Esc</kbd>
+      </button>
+    </header>
+    <div id="diagnostics-modal-body" class="modal__body"></div>
   </div>
 
   <script type="module" src="./app.js"></script>

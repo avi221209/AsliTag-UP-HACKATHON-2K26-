@@ -1,0 +1,26 @@
+name: GramLedger CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check JS syntax
+        run: node --check db.js && node --check sync.js && node --check agent.js && node --check app.js && node --check sw.js
+
+      - name: Run unit tests
+        run: node --test tests/gramledger.test.mjs

@@ -22,8 +22,11 @@ import {
   ensureInitialSeed,
   evaluateOfflineUpiPolicy,
   exportLedgerSnapshot,
+  findDuplicateUtr,
   flushSyncQueue,
   GENESIS_HASH,
+  getDeviceKeyFingerprint,
+  getLastCommitSignLatencyMs,
   importLedgerSnapshot,
   injectMockConflict,
   markTransactionQueueForOnlineUpi,
@@ -47,9 +50,11 @@ const I18N = {
     'btn.offlineMode': 'Offline Mode',
     'btn.goOnline': 'Go Online',
     'btn.exportJson': 'Export JSON',
+    'btn.exportCsv': 'Export CSV',
     'btn.importJson': 'Import JSON',
     'btn.verifyReceipt': 'Verify Receipt',
     'btn.print': 'Print',
+    'btn.diagnostics': 'Diagnostics',
     'btn.injectConflict': 'Inject Conflict',
     'btn.verify': 'Verify',
     'btn.close': 'Close',
@@ -120,6 +125,11 @@ const I18N = {
     'banner.chainValid': 'SHA-256 chain intact: {verified}/{total} blocks verified.',
     'banner.chainBroken': 'Chain broken at {target}.',
     'banner.exported': 'Exported {count} transaction(s) ({status}).',
+    'banner.exportedCsv': 'Exported {count} entry(ies) as UTF-8 BOM CSV.',
+    'dup.alertTitle': 'DUPLICATE UTR GUARD',
+    'dup.logAnyway': 'Log Anyway',
+    'dup.dismiss': 'Dismiss',
+    'dup.detectedMsg': 'Duplicate UTR detected — already logged in {id}',
     'banner.imported': 'Imported {count} verified transaction(s) cleanly.',
     'banner.malformedJson': 'Malformed JSON file — unable to parse.',
     'banner.tamperSimulated': 'Tamper simulated on {id} (+₹1 without re-hashing) — chain BROKEN AT {id}.',
@@ -240,15 +250,37 @@ const I18N = {
     'drawer.preImage': 'Canonical Pre-Image',
     'drawer.signature': 'Device Signature (ECDSA P-256)',
     'drawer.pubKey': 'Device Public Key (JWK)',
+    'drawer.idempotencyKey': 'Idempotency Key',
+    'drawer.localDevice': 'Local Device',
+    'drawer.remoteState': 'Remote State',
+    'drawer.fieldTxn': 'TX',
+    'drawer.fieldNode': 'Node',
+    'drawer.fieldBorrower': 'Borrower',
+    'drawer.fieldAmount': 'Amount',
+    'drawer.fieldRef': 'UTR / Ref',
+    'drawer.fieldIdem': 'Idem Key',
+    'drawer.fieldStatus': 'Status',
+    'diag.title': 'System & Crypto Diagnostics',
+    'diag.sectionCrypto': 'ECDSA P-256 Identity & Latency',
+    'diag.sectionStorage': 'IndexedDB Storage & PWA Cache',
+    'diag.fingerprint': 'Public Key Fingerprint (SHA-256)',
+    'diag.latency': 'Last Commit + ECDSA Sign',
+    'diag.storage': 'IndexedDB Usage / Quota',
+    'diag.swVersion': 'Service Worker Cache',
+    'diag.netState': 'Connectivity Mode',
+    'diag.latencyNone': 'Pending first commit',
+    'diag.storageUnsupported': 'Storage estimate unavailable',
   },
   hi: {
     'btn.sync': 'सिंक',
     'btn.offlineMode': 'ऑफ़लाइन मोड',
     'btn.goOnline': 'ऑनलाइन हों',
     'btn.exportJson': 'निर्यात JSON',
+    'btn.exportCsv': 'निर्यात CSV',
     'btn.importJson': 'आयात JSON',
     'btn.verifyReceipt': 'रसीद जाँचें',
     'btn.print': 'प्रिंट',
+    'btn.diagnostics': 'सिस्टम जाँच',
     'btn.injectConflict': 'टकराव जोड़ें',
     'btn.verify': 'जाँचें',
     'btn.close': 'बंद करें',
@@ -319,6 +351,11 @@ const I18N = {
     'banner.chainValid': 'SHA-256 चेन वैध है: {verified}/{total} ब्लॉक सत्यापित।',
     'banner.chainBroken': '{target} पर चेन अखंडता भंग पाई गई।',
     'banner.exported': '{count} लेनदेन निर्यात किए गए ({status})।',
+    'banner.exportedCsv': '{count} प्रविष्टि(याँ) UTF-8 BOM CSV के रूप में निर्यात हुईं।',
+    'dup.alertTitle': 'डुप्लिकेट UTR सुरक्षा',
+    'dup.logAnyway': 'फिर भी दर्ज करें',
+    'dup.dismiss': 'ख़ारिज',
+    'dup.detectedMsg': 'डुप्लिकेट UTR मिला — {id} में पहले से दर्ज है',
     'banner.imported': '{count} सत्यापित लेनदेन सफलतापूर्वक आयात हुए।',
     'banner.malformedJson': 'अमान्य JSON फ़ाइल — पढ़ा नहीं जा सका।',
     'banner.tamperSimulated': '{id} पर छेड़छाड़ की गई (+₹1 बिना री-हैश) — चेन {id} पर भंग।',
@@ -439,6 +476,26 @@ const I18N = {
     'drawer.preImage': 'कैनोनिकल प्री-इमेज',
     'drawer.signature': 'डिवाइस हस्ताक्षर (ECDSA P-256)',
     'drawer.pubKey': 'डिवाइस पब्लिक कुंजी (JWK)',
+    'drawer.idempotencyKey': 'आइडेम्पोटेंसी कुंजी',
+    'drawer.localDevice': 'स्थानीय डिवाइस',
+    'drawer.remoteState': 'रिमोट स्थिति',
+    'drawer.fieldTxn': 'TX',
+    'drawer.fieldNode': 'नोड',
+    'drawer.fieldBorrower': 'ग्राहक',
+    'drawer.fieldAmount': 'राशि',
+    'drawer.fieldRef': 'UTR / संदर्भ',
+    'drawer.fieldIdem': 'कुंजी',
+    'drawer.fieldStatus': 'स्थिति',
+    'diag.title': 'सिस्टम और क्रिप्टो निदान',
+    'diag.sectionCrypto': 'ECDSA P-256 पहचान व गति',
+    'diag.sectionStorage': 'IndexedDB संग्रहण व PWA कैश',
+    'diag.fingerprint': 'पब्लिक कुंजी फ़िंगरप्रिंट (SHA-256)',
+    'diag.latency': 'अंतिम कमिट + ECDSA हस्ताक्षर',
+    'diag.storage': 'IndexedDB उपयोग / कोटा',
+    'diag.swVersion': 'सर्विस वर्कर कैश',
+    'diag.netState': 'कनेक्टिविटी स्थिति',
+    'diag.latencyNone': 'पहली प्रविष्टि प्रतीक्षित',
+    'diag.storageUnsupported': 'स्टोरेज अनुमान अनुपलब्ध',
   },
 };
 
@@ -491,11 +548,13 @@ const state = {
   isSubmitting: false,
   queueForOnlineUpi: false,
   lastBreachedTxnId: null,
+  duplicateUtrGuard: null,
   filter: 'ALL',
   search: '',
   selectedTxnId: null,
   copilotOpen: false,
   verifyModalOpen: false,
+  diagnosticsModalOpen: false,
   lastVerifyResult: null,
   lastCopilotResult: null,
   lastCopilotAction: '',
@@ -544,6 +603,10 @@ const el = {
   rbiPolicyMessage: document.getElementById('rbi-policy-message'),
   policySwitchCashBtn: document.getElementById('policy-switch-cash-btn'),
   policyQueueOnlineBtn: document.getElementById('policy-queue-online-btn'),
+  dupUtrAlert: document.getElementById('dup-utr-alert'),
+  dupUtrMessage: document.getElementById('dup-utr-message'),
+  dupUtrLogAnywayBtn: document.getElementById('dup-utr-log-anyway-btn'),
+  dupUtrDismissBtn: document.getElementById('dup-utr-dismiss-btn'),
   policyCapValue: document.getElementById('policy-cap-value'),
   policyCapBarWrap: document.getElementById('policy-cap-bar-wrap'),
   policyCapFill: document.getElementById('policy-cap-fill'),
@@ -551,6 +614,7 @@ const el = {
 
   ledgerRowCount: document.getElementById('ledger-row-count'),
   exportJsonBtn: document.getElementById('export-json-btn'),
+  exportCsvBtn: document.getElementById('export-csv-btn'),
   importJsonBtn: document.getElementById('import-json-btn'),
   importJsonInput: document.getElementById('import-json-input'),
   verifyReceiptBtn: document.getElementById('verify-receipt-btn'),
@@ -577,6 +641,7 @@ const el = {
 
   pwaStatusBadge: document.getElementById('pwa-status-badge'),
   pwaStatusLabel: document.getElementById('pwa-status-label'),
+  diagnosticsBtn: document.getElementById('diagnostics-btn'),
   resetDemoBtn: document.getElementById('reset-demo-btn'),
   resetConfirmGroup: document.getElementById('reset-confirm-group'),
   resetConfirmBtn: document.getElementById('reset-confirm-btn'),
@@ -616,6 +681,11 @@ const el = {
   verifyReceiptInput: document.getElementById('verify-receipt-input'),
   verifyReceiptClearBtn: document.getElementById('verify-receipt-clear-btn'),
   verifyReceiptResult: document.getElementById('verify-receipt-result'),
+
+  diagnosticsModalBackdrop: document.getElementById('diagnostics-modal-backdrop'),
+  diagnosticsModal: document.getElementById('diagnostics-modal'),
+  diagnosticsModalCloseBtn: document.getElementById('diagnostics-modal-close-btn'),
+  diagnosticsModalBody: document.getElementById('diagnostics-modal-body'),
 };
 
 function isEffectivelyOnline() {
@@ -756,6 +826,10 @@ function applyI18n() {
   setPwaStatus(state.pwaStatusKey, state.pwaStatusTone);
   renderPolicyMeter();
   evaluateFormPolicyAlert();
+  renderDuplicateUtrGuard();
+  if (state.diagnosticsModalOpen) {
+    void runSafely('Refresh diagnostics', renderDiagnosticsModal);
+  }
 }
 
 function renderNetworkStatus() {
@@ -1150,6 +1224,7 @@ function buildSyncPayload(txn, queueItem) {
   return {
     txnId: txn.id,
     seq: txn.seq,
+    idempotencyKey: txn.idempotencyKey || null,
     originNode: txn.originNode,
     merchant: {
       id: txn.merchantId,
@@ -1169,12 +1244,26 @@ function buildSyncPayload(txn, queueItem) {
     },
     sync: {
       status: txn.syncStatus,
+      policyTag: txn.policyTag || null,
       queueId: queueItem?.id || null,
       attempts: queueItem?.attempts || 0,
       conflictReason: txn.conflictReason || null,
       syncedAt: txn.syncedAt || null,
     },
   };
+}
+
+function createDiffFieldRow(label, value, changed = false) {
+  const row = document.createElement('div');
+  row.className = `diff-field${changed ? ' diff-field--changed' : ''}`;
+  const k = document.createElement('span');
+  k.className = 'kv-label';
+  k.textContent = label;
+  const v = document.createElement('span');
+  v.className = 'mono';
+  v.textContent = value;
+  row.append(k, v);
+  return row;
 }
 
 async function openInspector(txnId) {
@@ -1200,7 +1289,8 @@ async function openInspector(txnId) {
     createKvRow(t('drawer.amount'), `${txn.type === 'REPAYMENT' ? '+' : '-'} ${formatINR(txn.amount)}`, true),
     createKvRow(t('drawer.railRef'), `${txn.rail} · ${txn.reference}`, true),
     createKvRow(t('drawer.timestamp'), formatTimestamp(txn.timestamp), true),
-    createKvRow(t('drawer.node'), txn.originNode, true)
+    createKvRow(t('drawer.node'), txn.originNode, true),
+    createKvRow(t('drawer.idempotencyKey'), txn.idempotencyKey || '--', true)
   );
   el.drawerBody.appendChild(summary.section);
 
@@ -1327,31 +1417,57 @@ async function openInspector(txnId) {
     const diffGrid = document.createElement('div');
     diffGrid.className = 'diff-grid';
 
+    const localData = {
+      txId: txn.id,
+      node: txn.originNode,
+      borrower: txn.borrowerName,
+      amount: formatINR(txn.amount),
+      ref: txn.reference,
+      idem: String(txn.idempotencyKey || '--').slice(0, 13),
+      status: txn.syncStatus,
+    };
+
+    const remoteData = {
+      txId: colliding?.id || 'REMOTE-TX',
+      node: colliding?.originNode || 'HUB-SYNC',
+      borrower: colliding?.borrowerName || txn.borrowerName,
+      amount: formatINR(colliding ? colliding.amount : txn.amount),
+      ref: colliding?.reference || txn.reference,
+      idem: String(colliding?.idempotencyKey || 'REMOTE-KEY').slice(0, 13),
+      status: colliding?.syncStatus || 'VERIFIED',
+    };
+
     const localCard = document.createElement('div');
     localCard.className = 'diff-card diff-card--conflict';
     const localHead = document.createElement('strong');
     localHead.className = 'mono';
-    localHead.textContent = `QUEUED (${txn.originNode})`;
-    const localMeta = document.createElement('span');
-    localMeta.className = 'mono';
-    localMeta.textContent = `${txn.id} · ${formatINR(txn.amount)}`;
-    const localRef = document.createElement('span');
-    localRef.className = 'cell-meta mono';
-    localRef.textContent = txn.reference;
-    localCard.append(localHead, localMeta, localRef);
+    localHead.textContent = t('drawer.localDevice');
+    localCard.append(
+      localHead,
+      createDiffFieldRow(t('drawer.fieldTxn'), localData.txId, localData.txId !== remoteData.txId),
+      createDiffFieldRow(t('drawer.fieldNode'), localData.node, localData.node !== remoteData.node),
+      createDiffFieldRow(t('drawer.fieldBorrower'), localData.borrower, localData.borrower !== remoteData.borrower),
+      createDiffFieldRow(t('drawer.fieldAmount'), localData.amount, localData.amount !== remoteData.amount),
+      createDiffFieldRow(t('drawer.fieldRef'), localData.ref, localData.ref !== remoteData.ref),
+      createDiffFieldRow(t('drawer.fieldIdem'), localData.idem, localData.idem !== remoteData.idem),
+      createDiffFieldRow(t('drawer.fieldStatus'), localData.status, localData.status !== remoteData.status)
+    );
 
     const canonCard = document.createElement('div');
     canonCard.className = 'diff-card';
     const canonHead = document.createElement('strong');
     canonHead.className = 'mono';
-    canonHead.textContent = colliding ? `CANONICAL (${colliding.originNode})` : 'CANONICAL RECORD';
-    const canonMeta = document.createElement('span');
-    canonMeta.className = 'mono';
-    canonMeta.textContent = colliding ? `${colliding.id} · ${formatINR(colliding.amount)}` : 'Matched verified UTR';
-    const canonRef = document.createElement('span');
-    canonRef.className = 'cell-meta mono';
-    canonRef.textContent = colliding ? colliding.reference : txn.reference;
-    canonCard.append(canonHead, canonMeta, canonRef);
+    canonHead.textContent = t('drawer.remoteState');
+    canonCard.append(
+      canonHead,
+      createDiffFieldRow(t('drawer.fieldTxn'), remoteData.txId, localData.txId !== remoteData.txId),
+      createDiffFieldRow(t('drawer.fieldNode'), remoteData.node, localData.node !== remoteData.node),
+      createDiffFieldRow(t('drawer.fieldBorrower'), remoteData.borrower, localData.borrower !== remoteData.borrower),
+      createDiffFieldRow(t('drawer.fieldAmount'), remoteData.amount, localData.amount !== remoteData.amount),
+      createDiffFieldRow(t('drawer.fieldRef'), remoteData.ref, localData.ref !== remoteData.ref),
+      createDiffFieldRow(t('drawer.fieldIdem'), remoteData.idem, localData.idem !== remoteData.idem),
+      createDiffFieldRow(t('drawer.fieldStatus'), remoteData.status, localData.status !== remoteData.status)
+    );
 
     diffGrid.append(localCard, canonCard);
     diffSec.body.appendChild(diffGrid);
@@ -1903,21 +2019,43 @@ async function handleResolveConflict(queueId, strategy) {
   );
 }
 
-async function handleFormSubmit(event) {
-  event.preventDefault();
-  if (state.isSubmitting) return;
+function clearDuplicateUtrGuard() {
+  state.duplicateUtrGuard = null;
+  if (el.dupUtrAlert) el.dupUtrAlert.hidden = true;
+}
 
-  const submitter = event.submitter;
-  const txType = submitter?.dataset?.txType === 'REPAYMENT' ? 'REPAYMENT' : 'CREDIT';
-  const borrowerName = el.borrowerInput.value.trim();
-  const amount = Number(el.amountInput.value);
-  const rail = el.railSelect.value === 'UPI' ? 'UPI' : 'CASH';
-  const reference = el.refInput.value.trim();
-
-  if (!borrowerName || !Number.isFinite(amount) || amount <= 0) {
+function renderDuplicateUtrGuard() {
+  if (!el.dupUtrAlert || !el.dupUtrMessage) return;
+  if (!state.duplicateUtrGuard) {
+    el.dupUtrAlert.hidden = true;
     return;
   }
+  el.dupUtrAlert.hidden = false;
+  el.dupUtrMessage.textContent = t('dup.detectedMsg', {
+    id: state.duplicateUtrGuard.dupTxn.id,
+  });
+}
 
+async function commitEntryRecord({
+  borrowerName,
+  txType,
+  amount,
+  rail,
+  reference,
+  allowDuplicateUtr = false,
+}) {
+  if (state.isSubmitting) return;
+
+  if (!allowDuplicateUtr && rail === 'UPI' && reference) {
+    const dupTxn = findDuplicateUtr(state.txns, reference, rail);
+    if (dupTxn) {
+      state.duplicateUtrGuard = { dupTxn, txType, borrowerName, amount, rail, reference };
+      renderDuplicateUtrGuard();
+      return;
+    }
+  }
+
+  clearDuplicateUtrGuard();
   state.isSubmitting = true;
   try {
     const online = isEffectivelyOnline();
@@ -1970,23 +2108,71 @@ async function handleFormSubmit(event) {
   }
 }
 
+async function handleFormSubmit(event) {
+  event.preventDefault();
+  if (state.isSubmitting) return;
+
+  const submitter = event.submitter;
+  const txType = submitter?.dataset?.txType === 'REPAYMENT' ? 'REPAYMENT' : 'CREDIT';
+  const borrowerName = el.borrowerInput.value.trim();
+  const amount = Number(el.amountInput.value);
+  const rail = el.railSelect.value === 'UPI' ? 'UPI' : 'CASH';
+  const reference = el.refInput.value.trim();
+
+  if (!borrowerName || !Number.isFinite(amount) || amount <= 0) {
+    return;
+  }
+
+  await commitEntryRecord({
+    borrowerName,
+    txType,
+    amount,
+    rail,
+    reference,
+    allowDuplicateUtr: false,
+  });
+}
+
 function bindEvents() {
   el.entryForm.addEventListener('submit', (e) => {
     void runSafely('Record transaction', () => handleFormSubmit(e));
   });
 
+  el.borrowerInput.addEventListener('input', clearDuplicateUtrGuard);
+
   el.amountInput.addEventListener('input', () => {
     state.lastBreachedTxnId = null;
+    clearDuplicateUtrGuard();
     evaluateFormPolicyAlert();
   });
 
+  el.refInput.addEventListener('input', clearDuplicateUtrGuard);
+
   el.railSelect.addEventListener('change', () => {
     state.lastBreachedTxnId = null;
+    clearDuplicateUtrGuard();
     if (el.railSelect.value !== 'UPI') {
       state.queueForOnlineUpi = false;
     }
     evaluateFormPolicyAlert();
   });
+
+  el.dupUtrLogAnywayBtn?.addEventListener('click', () => {
+    if (!state.duplicateUtrGuard) return;
+    const payload = state.duplicateUtrGuard;
+    void runSafely('Force duplicate UTR commit', () =>
+      commitEntryRecord({
+        borrowerName: payload.borrowerName,
+        txType: payload.txType,
+        amount: payload.amount,
+        rail: payload.rail,
+        reference: payload.reference,
+        allowDuplicateUtr: true,
+      })
+    );
+  });
+
+  el.dupUtrDismissBtn?.addEventListener('click', clearDuplicateUtrGuard);
 
   el.policySwitchCashBtn?.addEventListener('click', () => {
     el.railSelect.value = 'CASH';
@@ -2078,6 +2264,28 @@ function bindEvents() {
     });
   });
 
+  el.exportCsvBtn?.addEventListener('click', () => {
+    void runSafely('Export CSV', async () => {
+      const csvText = buildLedgerCsv(state.txns);
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `gramledger-export-${stamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showBannerKey(
+        'banner.exportedCsv',
+        { count: state.txns.length },
+        state.chainStatus.headHash.slice(0, 8),
+        'emerald'
+      );
+    });
+  });
+
   el.importJsonBtn.addEventListener('click', () => {
     el.importJsonInput.click();
   });
@@ -2117,6 +2325,12 @@ function bindEvents() {
   el.verifyReceiptBtn?.addEventListener('click', openVerifyModal);
   el.verifyModalCloseBtn?.addEventListener('click', closeVerifyModal);
   el.verifyModalBackdrop?.addEventListener('click', closeVerifyModal);
+
+  el.diagnosticsBtn?.addEventListener('click', () => {
+    void runSafely('Open diagnostics', openDiagnosticsModal);
+  });
+  el.diagnosticsModalCloseBtn?.addEventListener('click', closeDiagnosticsModal);
+  el.diagnosticsModalBackdrop?.addEventListener('click', closeDiagnosticsModal);
 
   el.verifyReceiptClearBtn?.addEventListener('click', () => {
     if (el.verifyReceiptInput) el.verifyReceiptInput.value = '';
@@ -2162,6 +2376,7 @@ function bindEvents() {
       tamperBackups.clear();
       state.queueForOnlineUpi = false;
       state.lastBreachedTxnId = null;
+      clearDuplicateUtrGuard();
       state.filter = 'ALL';
       state.search = '';
       state.lastCopilotResult = null;
@@ -2312,6 +2527,11 @@ function bindEvents() {
   // Keyboard shortcuts: A (Copilot), N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (state.diagnosticsModalOpen) {
+        event.preventDefault();
+        closeDiagnosticsModal();
+        return;
+      }
       if (state.verifyModalOpen) {
         event.preventDefault();
         closeVerifyModal();
@@ -2370,6 +2590,7 @@ function openVerifyModal() {
   if (!el.verifyModal || !el.verifyModalBackdrop) return;
   if (state.selectedTxnId) closeInspector();
   if (state.copilotOpen) closeCopilotDrawer();
+  if (state.diagnosticsModalOpen) closeDiagnosticsModal();
   state.verifyModalOpen = true;
   if (state.lastVerifyResult) {
     renderVerifyResult(state.lastVerifyResult);
@@ -2388,7 +2609,143 @@ function closeVerifyModal() {
   state.verifyModalOpen = false;
   el.verifyModal.hidden = true;
   el.verifyModalBackdrop.hidden = true;
-  if (!state.selectedTxnId && !state.copilotOpen) {
+  if (!state.selectedTxnId && !state.copilotOpen && !state.diagnosticsModalOpen) {
+    document.body.classList.remove('drawer-open');
+  }
+}
+
+function escapeCsvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replaceAll('"', '""')}"`;
+  }
+  return str;
+}
+
+function buildLedgerCsv(txns = []) {
+  const headers = [
+    'TX_ID',
+    'Timestamp',
+    'Borrower',
+    'Type',
+    'Rail',
+    'Amount_INR',
+    'UTR_Ref',
+    'Status',
+    'Policy_Tag',
+    'Idempotency_Key',
+    'SHA256_Hash',
+    'ECDSA_Signed',
+  ];
+
+  const rows = [...txns]
+    .sort((a, b) => a.seq - b.seq)
+    .map((txn) => [
+      txn.id,
+      txn.timestamp,
+      txn.borrowerName,
+      txn.type,
+      txn.rail,
+      Number(txn.amount || 0).toFixed(2),
+      txn.reference || '',
+      txn.syncStatus,
+      txn.policyTag || '',
+      txn.idempotencyKey || '',
+      txn.hash || '',
+      txn.signatureB64 && txn.devicePubKeyJwk ? 'YES' : 'NO',
+    ]);
+
+  const lines = [headers, ...rows].map((row) => row.map(escapeCsvCell).join(','));
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+function formatStorageBytes(bytes) {
+  const num = Number(bytes || 0);
+  if (!Number.isFinite(num) || num <= 0) return '0 KB';
+  if (num >= 1024 * 1024 * 1024) return `${(num / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (num >= 1024 * 1024) return `${(num / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(num / 1024))} KB`;
+}
+
+async function resolveActiveSwCacheLabel() {
+  if (typeof caches?.keys === 'function') {
+    try {
+      const keys = await caches.keys();
+      const gramKeys = keys.filter((k) => k.startsWith('gramledger-cache-')).sort();
+      if (gramKeys.length) return gramKeys[gramKeys.length - 1];
+    } catch {
+      // Ignore restricted cache storage access
+    }
+  }
+  return 'gramledger-cache-v9';
+}
+
+async function renderDiagnosticsModal() {
+  if (!el.diagnosticsModalBody) return;
+
+  const [fingerprint, swCacheName, storageEstimate] = await Promise.all([
+    getDeviceKeyFingerprint(),
+    resolveActiveSwCacheLabel(),
+    typeof navigator.storage?.estimate === 'function'
+      ? navigator.storage.estimate().catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const latencyMs = getLastCommitSignLatencyMs();
+  const storageText =
+    storageEstimate && typeof storageEstimate.usage === 'number' && typeof storageEstimate.quota === 'number'
+      ? `${formatStorageBytes(storageEstimate.usage)} / ${formatStorageBytes(storageEstimate.quota)} (${((storageEstimate.usage / Math.max(1, storageEstimate.quota)) * 100).toFixed(3)}%)`
+      : t('diag.storageUnsupported');
+
+  const cryptoSec = buildDrawerSection(t('diag.sectionCrypto'));
+  cryptoSec.body.append(
+    createKvRow(t('diag.fingerprint'), fingerprint, true),
+    createKvRow(
+      t('diag.latency'),
+      latencyMs !== null ? `${latencyMs.toFixed(2)} ms` : t('diag.latencyNone'),
+      true
+    )
+  );
+
+  const storageSec = buildDrawerSection(t('diag.sectionStorage'));
+  storageSec.body.append(
+    createKvRow(t('diag.storage'), storageText, true),
+    createKvRow(t('diag.swVersion'), `${swCacheName} · ${t(state.pwaStatusKey)}`, true),
+    createKvRow(
+      t('diag.netState'),
+      isEffectivelyOnline() ? t('status.online') : t('status.offline'),
+      true
+    )
+  );
+
+  el.diagnosticsModalBody.replaceChildren(cryptoSec.section, storageSec.section);
+}
+
+async function openDiagnosticsModal() {
+  if (!el.diagnosticsModal || !el.diagnosticsModalBackdrop) return;
+  if (state.selectedTxnId) closeInspector();
+  if (state.copilotOpen) closeCopilotDrawer();
+  if (state.verifyModalOpen) closeVerifyModal();
+  state.diagnosticsModalOpen = true;
+  await renderDiagnosticsModal();
+  el.diagnosticsModalBackdrop.hidden = false;
+  el.diagnosticsModal.hidden = false;
+  document.body.classList.add('drawer-open');
+  el.diagnosticsModalCloseBtn?.focus();
+}
+
+function closeDiagnosticsModal() {
+  if (!state.diagnosticsModalOpen || !el.diagnosticsModal || !el.diagnosticsModalBackdrop) return;
+  if (
+    document.activeElement instanceof HTMLElement &&
+    el.diagnosticsModal.contains(document.activeElement)
+  ) {
+    document.activeElement.blur();
+  }
+  state.diagnosticsModalOpen = false;
+  el.diagnosticsModal.hidden = true;
+  el.diagnosticsModalBackdrop.hidden = true;
+  if (!state.selectedTxnId && !state.copilotOpen && !state.verifyModalOpen) {
     document.body.classList.remove('drawer-open');
   }
 }

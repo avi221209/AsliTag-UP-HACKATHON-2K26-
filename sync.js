@@ -34,6 +34,72 @@ export const RBI_OFFLINE_POLICY = {
 
 let engineQueue = Promise.resolve();
 let deviceKeyPromise = null;
+let lastCommitSignLatencyMs = null;
+
+function generateIdempotencyKey() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bufferToHex(bytes.buffer);
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * Return the most recent transaction commit + ECDSA P-256 sign latency (ms).
+ * @returns {number | null}
+ */
+export function getLastCommitSignLatencyMs() {
+  return lastCommitSignLatencyMs;
+}
+
+/**
+ * Compute first 16 hex chars of SHA-256 of the device's ECDSA P-256 public key JWK.
+ * @returns {Promise<string>}
+ */
+export async function getDeviceKeyFingerprint() {
+  const keyRecord = await ensureDeviceKeypair();
+  const jwk = keyRecord?.publicKeyJwk;
+  if (!jwk) return '0000000000000000';
+  const canonicalJwk = JSON.stringify({
+    crv: jwk.crv,
+    kty: jwk.kty,
+    x: jwk.x,
+    y: jwk.y,
+  });
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(canonicalJwk)
+  );
+  return bufferToHex(digest).slice(0, 16);
+}
+
+/**
+ * Check existing non-voided ledger entries for a case-insensitive duplicate UPI UTR/reference.
+ * @param {Array<Record<string, any>>} txns
+ * @param {string} reference
+ * @param {'CASH'|'UPI'} rail
+ * @returns {Record<string, any> | null}
+ */
+export function findDuplicateUtr(txns = [], reference = '', rail = 'CASH') {
+  if (rail !== 'UPI') return null;
+  const trimmed = String(reference || '').trim();
+  if (!trimmed) return null;
+  const targetToken = trimmed.toLowerCase().split(/\s+/)[0];
+  if (!targetToken) return null;
+
+  for (const txn of txns) {
+    if (!txn || txn.syncStatus === 'VOIDED' || txn.rail !== 'UPI') continue;
+    const txnToken = String(txn.reference || '').trim().toLowerCase().split(/\s+/)[0];
+    if (txnToken && txnToken === targetToken) {
+      return txn;
+    }
+  }
+  return null;
+}
 
 /**
  * Serialize ledger writes and sync flushes so sequence numbers (`seq`) and
@@ -369,6 +435,7 @@ export async function verifyHashChain(txns) {
  */
 export function recordTransaction(input) {
   return withEngineLock(async () => {
+    const startMs = globalThis.performance?.now ? globalThis.performance.now() : Date.now();
     const existingTxns = await listLedgerEntries();
     const nextSeq = existingTxns.length ? existingTxns[existingTxns.length - 1].seq + 1 : 1;
     const previousHash = existingTxns.length
@@ -378,6 +445,7 @@ export function recordTransaction(input) {
     const id = `TX-${String(nextSeq).padStart(4, '0')}`;
     const timestamp = new Date().toISOString();
     const merchantId = normalizeMerchantId(input.borrowerName);
+    const idempotencyKey = input.idempotencyKey || generateIdempotencyKey();
     const reference =
       (input.reference || '').trim() ||
       (input.rail === 'UPI' ? `UTR${String(410000 + nextSeq)}` : `VCH-${String(nextSeq).padStart(3, '0')}`);
@@ -398,7 +466,7 @@ export function recordTransaction(input) {
     );
     const signatureB64 = await signHashWithDeviceKey(hash, deviceKey.privateKey);
 
-    return commitLedgerTransaction({
+    const committed = await commitLedgerTransaction({
       id,
       seq: nextSeq,
       borrowerName: input.borrowerName,
@@ -409,6 +477,7 @@ export function recordTransaction(input) {
       timestamp,
       previousHash,
       hash,
+      idempotencyKey,
       devicePubKeyJwk: deviceKey.publicKeyJwk,
       signatureB64,
       createdOffline: Boolean(input.createdOffline),
@@ -417,6 +486,10 @@ export function recordTransaction(input) {
       originNode: input.originNode || 'UP-BLK-04',
       enqueueSync: true,
     });
+
+    const endMs = globalThis.performance?.now ? globalThis.performance.now() : Date.now();
+    lastCommitSignLatencyMs = Number(Math.max(0.1, endMs - startMs).toFixed(2));
+    return committed;
   });
 }
 
@@ -562,6 +635,7 @@ async function writeInitialSeedRecords() {
   let seq = 1;
 
   for (const item of seedEntries) {
+    const startMs = globalThis.performance?.now ? globalThis.performance.now() : Date.now();
     const id = `TX-${String(seq).padStart(4, '0')}`;
     const merchantId = normalizeMerchantId(item.borrowerName);
     const hash = await computeEntryHash(
@@ -590,12 +664,15 @@ async function writeInitialSeedRecords() {
       timestamp: item.timestamp,
       previousHash: prevHash,
       hash,
+      idempotencyKey: generateIdempotencyKey(),
       devicePubKeyJwk: deviceKey.publicKeyJwk,
       signatureB64,
       syncStatus: item.syncStatus,
       enqueueSync: item.syncStatus === 'PENDING_SYNC',
     });
 
+    const endMs = globalThis.performance?.now ? globalThis.performance.now() : Date.now();
+    lastCommitSignLatencyMs = Number(Math.max(0.1, endMs - startMs).toFixed(2));
     prevHash = hash;
     seq += 1;
   }

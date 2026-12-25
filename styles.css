@@ -1284,6 +1284,23 @@ html[lang="hi"] .status-badge {
   background-color: var(--accent-amber-bg);
 }
 
+.diff-field {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+  font-size: 0.75rem;
+}
+
+.diff-field--changed {
+  border: 1px solid var(--accent-amber-border);
+  background-color: var(--bg-surface);
+  color: var(--accent-amber);
+  font-weight: 600;
+}
+
 .json-pre {
   margin: 0;
   padding: var(--space-3);
