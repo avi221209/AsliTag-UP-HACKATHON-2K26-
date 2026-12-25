@@ -5,7 +5,7 @@
  * reliably even when device connectivity drops before a page reload.
  */
 
-const CACHE_VERSION = 'gramledger-cache-v12';
+const CACHE_VERSION = 'gramledger-cache-v13';
 
 const CORE_ASSETS = [
   './',
@@ -43,6 +43,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isAboutRoute(url) {
+  const normalized = url.pathname.replace(/\/+$/, '');
+  return normalized.endsWith('/about') || normalized.endsWith('/about.html');
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -50,10 +55,31 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
+  const aboutNav = request.mode === 'navigate' && isAboutRoute(url);
+
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       if (cachedResponse) {
         return cachedResponse;
+      }
+
+      if (aboutNav) {
+        return caches.match('./about.html').then((aboutCached) => {
+          if (aboutCached) return aboutCached;
+          return fetch(request)
+            .then((networkResponse) => {
+              if (
+                networkResponse &&
+                networkResponse.status === 200 &&
+                networkResponse.type === 'basic'
+              ) {
+                const copy = networkResponse.clone();
+                void caches.open(CACHE_VERSION).then((cache) => cache.put('./about.html', copy));
+              }
+              return networkResponse;
+            })
+            .catch(() => new Response('Offline', { status: 503, statusText: 'Offline' }));
+        });
       }
 
       return fetch(request)
@@ -70,7 +96,7 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => {
           if (request.mode === 'navigate') {
-            return caches.match('./index.html');
+            return caches.match(isAboutRoute(url) ? './about.html' : './index.html');
           }
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         });
