@@ -1475,6 +1475,171 @@ html[lang="hi"] .status-badge {
   overflow-wrap: anywhere;
 }
 
+/* Full-Screen Customer Confirmation & Touch Signature Pad */
+.confirm-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.confirm-screen[hidden] {
+  display: none;
+}
+
+.confirm-screen__header {
+  flex-shrink: 0;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: var(--space-3) var(--space-4);
+}
+
+.confirm-screen__head-inner {
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.confirm-screen__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.confirm-screen__body {
+  flex: 1;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.confirm-card {
+  flex-shrink: 0;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+
+.confirm-summary-grid {
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.confirm-summary-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.confirm-summary-val {
+  font-size: 0.9375rem;
+  color: var(--ink-primary);
+}
+
+.confirm-amount {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.confirm-consent-box {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border-hairline);
+  background-color: var(--bg-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.confirm-consent-hi,
+.confirm-consent-en {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+}
+
+.confirm-consent-en {
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+}
+
+.confirm-pad-wrap {
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.confirm-sig-pad {
+  display: block;
+  width: 100%;
+  height: 180px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.confirm-pad-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.confirm-actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.confirm-agree-btn,
+.confirm-skip-btn {
+  min-height: 44px;
+  width: 100%;
+  justify-content: center;
+  font-size: 0.875rem;
+}
+
+.confirm-sig-thumb {
+  display: block;
+  max-width: 100%;
+  height: 76px;
+  object-fit: contain;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  padding: 4px;
+}
+
+.status-stack {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 /* ==========================================================================
    10. Responsive Breakpoints (375px Mobile -> 1280px+ Desktop)
    ========================================================================== */
@@ -1616,6 +1781,7 @@ html[lang="hi"] .status-badge {
   .drawer-backdrop,
   .modal,
   .modal-backdrop,
+  .confirm-screen,
   .kbd-hint,
   .receipt-banner,
   .policy-alert,

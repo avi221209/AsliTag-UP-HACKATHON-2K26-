@@ -4,18 +4,20 @@
  * Object Stores:
  *  - `merchants`:    Borrower / rural khata accounts with live outstanding balances.
  *  - `ledger_txns`:  Append-only, SHA-256 hash-chained & ECDSA P-256 signed records.
- *  - `sync_queue`:   Outbound offline queue & detected conflicts awaiting resolution.
- *  - `device_keys`:  Persistent non-extractable ECDSA P-256 device signing keypair.
+ *  - `sync_queue`:     Outbound offline queue & detected conflicts awaiting resolution.
+ *  - `device_keys`:    Persistent non-extractable ECDSA P-256 device signing keypair.
+ *  - `confirmations`:  Device-signed offline customer confirmation proofs for credit entries.
  */
 
 export const DB_NAME = 'gramledger-v1';
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORES = {
   MERCHANTS: 'merchants',
   LEDGER_TXNS: 'ledger_txns',
   SYNC_QUEUE: 'sync_queue',
   DEVICE_KEYS: 'device_keys',
+  CONFIRMATIONS: 'confirmations',
 };
 
 let dbPromise = null;
@@ -83,6 +85,11 @@ export function openLedgerDB() {
 
       if (!db.objectStoreNames.contains(STORES.DEVICE_KEYS)) {
         db.createObjectStore(STORES.DEVICE_KEYS, { keyPath: 'id' });
+      }
+
+      if (!db.objectStoreNames.contains(STORES.CONFIRMATIONS)) {
+        const confirmStore = db.createObjectStore(STORES.CONFIRMATIONS, { keyPath: 'id' });
+        confirmStore.createIndex('entryId', 'entryId', { unique: true });
       }
     };
 
@@ -193,6 +200,95 @@ export async function putDeviceKeyRecord(record) {
 }
 
 /**
+ * Retrieve all persisted customer confirmation records.
+ * @returns {Promise<Array<Record<string, any>>>}
+ */
+export async function listConfirmations() {
+  return getAllFromStore(STORES.CONFIRMATIONS);
+}
+
+/**
+ * Retrieve a customer confirmation record by ledger entry ID.
+ * @param {string} entryId
+ * @returns {Promise<Record<string, any> | undefined>}
+ */
+export async function getConfirmationByEntryId(entryId) {
+  const db = await openLedgerDB();
+  const tx = db.transaction(STORES.CONFIRMATIONS, 'readonly');
+  const store = tx.objectStore(STORES.CONFIRMATIONS);
+  const [record] = await Promise.all([reqToPromise(store.index('entryId').get(entryId)), txDone(tx)]);
+  return record;
+}
+
+/**
+ * Persist a device-signed customer confirmation record and mark the
+ * corresponding ledger transaction `confirmationStatus = 'CONFIRMED'`.
+ *
+ * @param {Record<string, any>} confirmationRecord
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function putCustomerConfirmation(confirmationRecord) {
+  const db = await openLedgerDB();
+  const tx = db.transaction([STORES.CONFIRMATIONS, STORES.LEDGER_TXNS], 'readwrite');
+  const confirmStore = tx.objectStore(STORES.CONFIRMATIONS);
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+
+  const existingByEntry = await reqToPromise(confirmStore.index('entryId').get(confirmationRecord.entryId));
+  const existingTxn = await reqToPromise(txnStore.get(confirmationRecord.entryId));
+  if (existingByEntry || existingTxn?.confirmationStatus === 'CONFIRMED') {
+    throw new Error(
+      `Entry ${confirmationRecord.entryId} is already confirmed and cannot be re-signed or overwritten.`
+    );
+  }
+
+  await reqToPromise(confirmStore.add(confirmationRecord));
+
+  if (existingTxn) {
+    await reqToPromise(
+      txnStore.put({
+        ...existingTxn,
+        confirmationStatus: 'CONFIRMED',
+        confirmationHash: confirmationRecord.confirmationHash,
+      })
+    );
+  }
+
+  await txDone(tx);
+  return confirmationRecord;
+}
+
+/**
+ * Explicitly mark a ledger transaction's confirmation status (e.g., `'UNCONFIRMED'`).
+ * Refuses to downgrade or overwrite an already-confirmed entry.
+ *
+ * @param {string} entryId
+ * @param {'CONFIRMED'|'UNCONFIRMED'} status
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export async function updateTransactionConfirmationStatus(entryId, status) {
+  const db = await openLedgerDB();
+  const tx = db.transaction([STORES.LEDGER_TXNS, STORES.CONFIRMATIONS], 'readwrite');
+  const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
+  const confirmStore = tx.objectStore(STORES.CONFIRMATIONS);
+
+  const existing = await reqToPromise(txnStore.get(entryId));
+  if (!existing) {
+    await txDone(tx);
+    return null;
+  }
+
+  const existingConf = await reqToPromise(confirmStore.index('entryId').get(entryId));
+  if (status === 'UNCONFIRMED' && (existingConf || existing.confirmationStatus === 'CONFIRMED')) {
+    throw new Error(`Entry ${entryId} is already confirmed and cannot be marked UNCONFIRMED.`);
+  }
+
+  const updated = { ...existing, confirmationStatus: status };
+  await reqToPromise(txnStore.put(updated));
+  await txDone(tx);
+  return updated;
+}
+
+/**
  * Recompute merchant balance fields from all non-voided transactions.
  * @param {Record<string, any>} merchant
  * @param {Array<Record<string, any>>} merchantTxns
@@ -295,6 +391,7 @@ export async function commitLedgerTransaction(params) {
     signatureB64: params.signatureB64 || null,
     createdOffline: Boolean(params.createdOffline),
     policyTag: params.policyTag || null,
+    confirmationStatus: params.confirmationStatus || (params.type === 'CREDIT' ? 'UNCONFIRMED' : null),
     syncStatus: params.syncStatus,
     originNode: params.originNode || 'UP-BLK-04',
     conflictReason: params.conflictReason || null,
@@ -468,21 +565,23 @@ export async function updateTransactionPolicyTag(txnId, policyTag) {
  * @param {Array<Record<string, any>>} txns
  * @returns {Promise<void>}
  */
-export async function replaceLedgerSnapshot(merchants, txns) {
+export async function replaceLedgerSnapshot(merchants, txns, confirmations = []) {
   const db = await openLedgerDB();
   const tx = db.transaction(
-    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE],
+    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE, STORES.CONFIRMATIONS],
     'readwrite'
   );
 
   const merchantStore = tx.objectStore(STORES.MERCHANTS);
   const txnStore = tx.objectStore(STORES.LEDGER_TXNS);
   const queueStore = tx.objectStore(STORES.SYNC_QUEUE);
+  const confirmStore = tx.objectStore(STORES.CONFIRMATIONS);
 
   await Promise.all([
     reqToPromise(merchantStore.clear()),
     reqToPromise(txnStore.clear()),
     reqToPromise(queueStore.clear()),
+    reqToPromise(confirmStore.clear()),
   ]);
 
   const txnsByMerchant = new Map();
@@ -525,17 +624,23 @@ export async function replaceLedgerSnapshot(merchants, txns) {
     await reqToPromise(merchantStore.put(recomputeMerchantRecord(merchant, mTxns)));
   }
 
+  for (const conf of confirmations) {
+    if (conf && typeof conf.entryId === 'string') {
+      await reqToPromise(confirmStore.put(conf));
+    }
+  }
+
   await txDone(tx);
 }
 
 /**
- * Atomically clear all three IndexedDB object stores for clean demo resets.
+ * Atomically clear all ledger object stores (preserving `device_keys`) for clean demo resets.
  * @returns {Promise<void>}
  */
 export async function clearAllStores() {
   const db = await openLedgerDB();
   const tx = db.transaction(
-    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE],
+    [STORES.MERCHANTS, STORES.LEDGER_TXNS, STORES.SYNC_QUEUE, STORES.CONFIRMATIONS],
     'readwrite'
   );
 
@@ -543,6 +648,7 @@ export async function clearAllStores() {
     reqToPromise(tx.objectStore(STORES.MERCHANTS).clear()),
     reqToPromise(tx.objectStore(STORES.LEDGER_TXNS).clear()),
     reqToPromise(tx.objectStore(STORES.SYNC_QUEUE).clear()),
+    reqToPromise(tx.objectStore(STORES.CONFIRMATIONS).clear()),
   ]);
 
   await txDone(tx);

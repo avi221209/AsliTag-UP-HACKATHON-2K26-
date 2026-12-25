@@ -12,15 +12,19 @@
 import {
   clearAllStores,
   commitLedgerTransaction,
+  getConfirmationByEntryId,
   getDeviceKeyRecord,
+  listConfirmations,
   listLedgerEntries,
   listMerchants,
   listSyncQueue,
   normalizeMerchantId,
+  putCustomerConfirmation,
   putDeviceKeyRecord,
   replaceLedgerSnapshot,
   setTransactionTamperAmount,
   updateQueueAndTransaction,
+  updateTransactionConfirmationStatus,
   updateTransactionPolicyTag,
 } from './db.js';
 
@@ -921,7 +925,11 @@ export function restoreTamperedRecord(txnId, originalAmount) {
  * @returns {Promise<Record<string, any>>}
  */
 export async function exportLedgerSnapshot() {
-  const [merchants, rawTxns] = await Promise.all([listMerchants(), listLedgerEntries()]);
+  const [merchants, rawTxns, confirmations] = await Promise.all([
+    listMerchants(),
+    listLedgerEntries(),
+    listConfirmations(),
+  ]);
   const chainStatus = await verifyHashChain(rawTxns);
   const ledger_txns = rawTxns.map((txn) => {
     const copy = { ...txn };
@@ -936,6 +944,7 @@ export async function exportLedgerSnapshot() {
     chainValid: chainStatus.valid,
     merchants,
     ledger_txns,
+    confirmations,
   };
 }
 
@@ -952,9 +961,13 @@ export async function importLedgerSnapshot(payload) {
       throw new Error('Malformed JSON snapshot: expected an object.');
     }
 
-    const { merchants, ledger_txns: txns, headHash } = payload;
+    const { merchants, ledger_txns: txns, headHash, confirmations = [] } = payload;
     if (!Array.isArray(merchants) || !Array.isArray(txns)) {
       throw new Error('Invalid snapshot schema: missing "merchants" or "ledger_txns" array.');
+    }
+
+    if (!Array.isArray(confirmations)) {
+      throw new Error('Invalid snapshot schema: "confirmations" must be an array.');
     }
 
     for (const merchant of merchants) {
@@ -1002,8 +1015,285 @@ export async function importLedgerSnapshot(payload) {
       throw new Error('Snapshot headHash mismatch: file digest does not match ledger chain.');
     }
 
-    await replaceLedgerSnapshot(merchants, sortedTxns);
+    const txnMap = new Map(sortedTxns.map((t) => [t.id, t]));
+    for (const conf of confirmations) {
+      const matchedTxn = txnMap.get(conf?.entryId) || null;
+      if (!matchedTxn) {
+        throw new Error(`Invalid confirmation record: missing entry ${conf?.entryId || 'unknown'}.`);
+      }
+      const confCheck = await verifyCustomerConfirmation(conf, matchedTxn);
+      if (!confCheck.valid) {
+        throw new Error(
+          `Tampered customer confirmation rejected at ${conf.entryId} (${confCheck.reason}).`
+        );
+      }
+    }
+
+    await replaceLedgerSnapshot(merchants, sortedTxns, confirmations);
     return { importedCount: sortedTxns.length, headHash: chainCheck.headHash };
+  });
+}
+
+/**
+ * Compute deterministic SHA-256 hash of a drawn signature payload.
+ * @param {string} signatureDataUrl
+ * @returns {Promise<string>}
+ */
+export async function computeSignatureHash(signatureDataUrl) {
+  if (typeof signatureDataUrl !== 'string' || !signatureDataUrl.trim()) {
+    throw new Error('Non-empty signature data is required.');
+  }
+  const encoded = new TextEncoder().encode(signatureDataUrl);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  return bufferToHex(digest);
+}
+
+/**
+ * Compute canonical SHA-256 digest binding signatureHash, amount, borrower, date, and entryId.
+ * @param {{ entryId: string, borrower: string, amount: number, date: string, signatureHash: string }} fields
+ * @returns {Promise<string>}
+ */
+export async function computeConfirmationHash({ entryId, borrower, amount, date, signatureHash }) {
+  const canonical = [
+    String(entryId || ''),
+    String(borrower || '').trim(),
+    Number(amount).toFixed(2),
+    String(date || ''),
+    String(signatureHash || ''),
+  ].join('|');
+  const encoded = new TextEncoder().encode(canonical);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', encoded);
+  return bufferToHex(digest);
+}
+
+/**
+ * Build and device-sign a Customer Confirmation record binding signature hash,
+ * amount, borrower, date, and entry ID using the device ECDSA P-256 private key.
+ *
+ * @param {{ entryId: string, borrower: string, amount: number, date: string, signatureDataUrl: string }} input
+ * @param {{ privateKey: CryptoKey, publicKeyJwk: JsonWebKey }} deviceKey
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function buildSignedConfirmationRecord(input, deviceKey) {
+  if (!input || typeof input.signatureDataUrl !== 'string' || !input.signatureDataUrl.trim()) {
+    throw new Error('Non-empty customer signature is required.');
+  }
+  const entryId = String(input.entryId || '');
+  const borrower = String(input.borrower || '').trim();
+  const amount = Number(Number(input.amount).toFixed(2));
+  const date = String(input.date || '');
+  if (!entryId || !borrower || !Number.isFinite(amount) || amount <= 0 || !date) {
+    throw new Error('Incomplete entry fields for customer confirmation.');
+  }
+
+  const signatureHash = await computeSignatureHash(input.signatureDataUrl);
+  const confirmationHash = await computeConfirmationHash({
+    entryId,
+    borrower,
+    amount,
+    date,
+    signatureHash,
+  });
+  const deviceSignatureB64 = await signHashWithDeviceKey(confirmationHash, deviceKey.privateKey);
+
+  return {
+    id: `CONF-${entryId}`,
+    entryId,
+    borrower,
+    amount,
+    date,
+    signatureDataUrl: input.signatureDataUrl,
+    signatureHash,
+    confirmationHash,
+    deviceSignatureB64,
+    devicePubKeyJwk: deviceKey.publicKeyJwk,
+    status: 'CONFIRMED',
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Verify a persisted Customer Confirmation record against both its own fields/signature
+ * and (when provided) the corresponding ledger entry's fields (`id`, `borrowerName`, `amount`, `timestamp`).
+ * Any changed field causes verification to fail.
+ *
+ * @param {Record<string, any> | null | undefined} confirmation
+ * @param {Record<string, any> | null} [txn]
+ * @returns {Promise<{ valid: boolean, reason: string, entryMatch: boolean, sigHashMatch: boolean, confHashMatch: boolean, deviceSigOk: boolean }>}
+ */
+export async function verifyCustomerConfirmation(confirmation, txn = null) {
+  if (
+    !confirmation ||
+    typeof confirmation !== 'object' ||
+    typeof confirmation.entryId !== 'string' ||
+    typeof confirmation.borrower !== 'string' ||
+    typeof confirmation.amount !== 'number' ||
+    !Number.isFinite(confirmation.amount) ||
+    typeof confirmation.date !== 'string' ||
+    typeof confirmation.signatureDataUrl !== 'string' ||
+    !confirmation.signatureDataUrl.trim() ||
+    typeof confirmation.signatureHash !== 'string' ||
+    typeof confirmation.confirmationHash !== 'string' ||
+    typeof confirmation.deviceSignatureB64 !== 'string' ||
+    !confirmation.devicePubKeyJwk
+  ) {
+    return {
+      valid: false,
+      reason: 'INVALID_CONFIRMATION_SCHEMA',
+      entryMatch: false,
+      sigHashMatch: false,
+      confHashMatch: false,
+      deviceSigOk: false,
+    };
+  }
+
+  let entryMatch = true;
+  if (txn) {
+    entryMatch =
+      confirmation.entryId === txn.id &&
+      confirmation.borrower.trim() === String(txn.borrowerName || '').trim() &&
+      Number(confirmation.amount).toFixed(2) === Number(txn.amount).toFixed(2) &&
+      confirmation.date === txn.timestamp;
+  }
+
+  const expectedSigHash = await computeSignatureHash(confirmation.signatureDataUrl);
+  const sigHashMatch = expectedSigHash === confirmation.signatureHash;
+
+  const expectedConfHash = await computeConfirmationHash({
+    entryId: confirmation.entryId,
+    borrower: confirmation.borrower,
+    amount: confirmation.amount,
+    date: confirmation.date,
+    signatureHash: confirmation.signatureHash,
+  });
+  const confHashMatch = expectedConfHash === confirmation.confirmationHash;
+
+  const deviceSigOk = await verifyHashSignature(
+    confirmation.confirmationHash,
+    confirmation.deviceSignatureB64,
+    confirmation.devicePubKeyJwk
+  );
+
+  if (!entryMatch) {
+    return {
+      valid: false,
+      reason: 'ENTRY_FIELD_MISMATCH',
+      entryMatch: false,
+      sigHashMatch,
+      confHashMatch,
+      deviceSigOk,
+    };
+  }
+  if (!sigHashMatch) {
+    return {
+      valid: false,
+      reason: 'SIGNATURE_HASH_MISMATCH',
+      entryMatch,
+      sigHashMatch: false,
+      confHashMatch,
+      deviceSigOk,
+    };
+  }
+  if (!confHashMatch) {
+    return {
+      valid: false,
+      reason: 'CONFIRMATION_HASH_MISMATCH',
+      entryMatch,
+      sigHashMatch,
+      confHashMatch: false,
+      deviceSigOk,
+    };
+  }
+  if (!deviceSigOk) {
+    return {
+      valid: false,
+      reason: 'DEVICE_SIGNATURE_INVALID',
+      entryMatch,
+      sigHashMatch,
+      confHashMatch,
+      deviceSigOk: false,
+    };
+  }
+
+  return {
+    valid: true,
+    reason: 'CONFIRMED',
+    entryMatch: true,
+    sigHashMatch: true,
+    confHashMatch: true,
+    deviceSigOk: true,
+  };
+}
+
+/**
+ * Enforce single-confirmation immutability: rejects re-signing or overwriting an
+ * already confirmed credit entry.
+ *
+ * @param {{ txn: Record<string, any>, signatureDataUrl: string }} params
+ * @param {{ getExisting: (id: string) => Promise<any>, getDeviceKey: () => Promise<any>, saveRecord: (rec: any) => Promise<any> }} deps
+ * @returns {Promise<Record<string, any>>}
+ */
+export async function applyCustomerConfirmationOnce(
+  { txn, signatureDataUrl },
+  { getExisting, getDeviceKey, saveRecord }
+) {
+  if (!txn || typeof txn.id !== 'string') {
+    throw new Error('Transaction record is required for confirmation.');
+  }
+
+  const existing = await getExisting(txn.id);
+  if (existing || txn.confirmationStatus === 'CONFIRMED') {
+    throw new Error(
+      `Entry ${txn.id} is already confirmed and cannot be re-signed or overwritten.`
+    );
+  }
+
+  const deviceKey = await getDeviceKey();
+  const record = await buildSignedConfirmationRecord(
+    {
+      entryId: txn.id,
+      borrower: txn.borrowerName,
+      amount: txn.amount,
+      date: txn.timestamp,
+      signatureDataUrl,
+    },
+    deviceKey
+  );
+  return saveRecord(record);
+}
+
+/**
+ * Create, device-sign, and store an offline Customer Confirmation record in IndexedDB.
+ * Rejects if the entry already has a confirmation record.
+ * @param {{ txn: Record<string, any>, signatureDataUrl: string }} params
+ * @returns {Promise<Record<string, any>>}
+ */
+export function confirmCreditEntry({ txn, signatureDataUrl }) {
+  return withEngineLock(() =>
+    applyCustomerConfirmationOnce(
+      { txn, signatureDataUrl },
+      {
+        getExisting: (entryId) => getConfirmationByEntryId(entryId),
+        getDeviceKey: () => ensureDeviceKeypair(),
+        saveRecord: (record) => putCustomerConfirmation(record),
+      }
+    )
+  );
+}
+
+/**
+ * Explicitly mark a credit entry as Unconfirmed when the operator skips customer signing.
+ * Refuses to downgrade an already confirmed entry.
+ * @param {string} entryId
+ * @returns {Promise<Record<string, any> | null>}
+ */
+export function skipCreditConfirmation(entryId) {
+  return withEngineLock(async () => {
+    const existing = await getConfirmationByEntryId(entryId);
+    if (existing) {
+      throw new Error(`Entry ${entryId} is already confirmed and cannot be marked UNCONFIRMED.`);
+    }
+    return updateTransactionConfirmationStatus(entryId, 'UNCONFIRMED');
   });
 }
 

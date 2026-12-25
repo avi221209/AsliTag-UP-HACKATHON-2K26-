@@ -6,7 +6,7 @@
  * Inspector Drawer, keyboard shortcuts, and mobile-first passbook rows.
  */
 
-import { listLedgerEntries, listMerchants, listSyncQueue, openLedgerDB } from './db.js';
+import { listConfirmations, listLedgerEntries, listMerchants, listSyncQueue, openLedgerDB } from './db.js';
 import {
   answerOfflineQuery,
   hasOnlineAgentConfig,
@@ -19,6 +19,7 @@ import {
   buildCanonicalPayload,
   buildSignedReceiptToken,
   computeEntryHash,
+  confirmCreditEntry,
   ensureInitialSeed,
   escapeCsvCell,
   evaluateOfflineUpiPolicy,
@@ -37,6 +38,8 @@ import {
   resolveConflict,
   restoreTamperedRecord,
   simulateTamperRecord,
+  skipCreditConfirmation,
+  verifyCustomerConfirmation,
   verifyHashChain,
   verifyHashSignature,
   verifySignedReceiptToken,
@@ -67,6 +70,7 @@ const I18N = {
     'btn.verifySignature': 'Verify Signature',
     'btn.clear': 'Clear',
     'btn.copied': 'Copied',
+    'btn.confirmNow': 'Confirm Customer',
     'btn.clearFilters': 'Clear Filters',
     'btn.keepLocal': 'Keep Local',
     'btn.voidDup': 'Void Duplicate',
@@ -195,6 +199,12 @@ const I18N = {
     'status.unsigned': 'UNSIGNED',
     'status.authenticSig': 'AUTHENTIC SIGNATURE',
     'status.forgedSig': 'FORGED / TAMPERED',
+    'status.confirmed': 'CONFIRMED',
+    'status.unconfirmed': 'UNCONFIRMED',
+    'status.confirmTampered': 'CONFIRM INVALID',
+    'banner.confirmed': 'Customer confirmed {id} offline (device-signed).',
+    'banner.unconfirmed': '{id} marked UNCONFIRMED (signature skipped).',
+    'confirm.sigRequired': 'कृपया पहले हस्ताक्षर करें · Draw a non-empty signature before agreeing.',
     'modal.verifyTitle': 'Verify Signed Receipt',
     'modal.verifyLabel': 'Paste Base64 signed receipt token (offline ECDSA P-256)',
     'modal.verifyPlaceholder': 'eyJ2IjoxLCJhbGciOiJFQ0RTQS1QMjU2LVNIQTI1NiIs...',
@@ -252,6 +262,11 @@ const I18N = {
     'drawer.signature': 'Device Signature (ECDSA P-256)',
     'drawer.pubKey': 'Device Public Key (JWK)',
     'drawer.idempotencyKey': 'Idempotency Key',
+    'drawer.confirmation': 'Customer Confirmation',
+    'drawer.confHash': 'Confirmation Hash (SHA-256)',
+    'drawer.sigHash': 'Signature Hash (SHA-256)',
+    'drawer.confDeviceSig': 'Confirmation Device Signature',
+    'drawer.confThumb': 'Captured Signature',
     'drawer.localDevice': 'Local Device',
     'drawer.remoteState': 'Remote State',
     'drawer.fieldTxn': 'TX',
@@ -293,6 +308,7 @@ const I18N = {
     'btn.verifySignature': 'हस्ताक्षर जाँचें',
     'btn.clear': 'साफ़ करें',
     'btn.copied': 'कॉपी हुआ',
+    'btn.confirmNow': 'ग्राहक पुष्टि करें',
     'btn.clearFilters': 'फ़िल्टर हटाएँ',
     'btn.keepLocal': 'स्थानीय रखें',
     'btn.voidDup': 'डुप्लिकेट रद्द',
@@ -421,6 +437,12 @@ const I18N = {
     'status.unsigned': 'बिना हस्ताक्षर',
     'status.authenticSig': 'प्रामाणिक हस्ताक्षर',
     'status.forgedSig': 'जाली / छेड़छाड़',
+    'status.confirmed': 'पुष्ट',
+    'status.unconfirmed': 'अपुष्ट',
+    'status.confirmTampered': 'पुष्टि अमान्य',
+    'banner.confirmed': '{id} पर ग्राहक पुष्टि ऑफ़लाइन सहेजी गई।',
+    'banner.unconfirmed': '{id} को अपुष्ट (हस्ताक्षर छोड़ा गया) चिह्नित किया गया।',
+    'confirm.sigRequired': 'कृपया पहले हस्ताक्षर करें · Draw a non-empty signature before agreeing.',
     'modal.verifyTitle': 'हस्ताक्षरित रसीद सत्यापन',
     'modal.verifyLabel': 'Base64 हस्ताक्षरित रसीद टोकन पेस्ट करें (ऑफ़लाइन ECDSA P-256)',
     'modal.verifyPlaceholder': 'eyJ2IjoxLCJhbGciOiJFQ0RTQS1QMjU2LVNIQTI1NiIs...',
@@ -478,6 +500,11 @@ const I18N = {
     'drawer.signature': 'डिवाइस हस्ताक्षर (ECDSA P-256)',
     'drawer.pubKey': 'डिवाइस पब्लिक कुंजी (JWK)',
     'drawer.idempotencyKey': 'आइडेम्पोटेंसी कुंजी',
+    'drawer.confirmation': 'ग्राहक पुष्टि',
+    'drawer.confHash': 'पुष्टि हैश (SHA-256)',
+    'drawer.sigHash': 'हस्ताक्षर हैश (SHA-256)',
+    'drawer.confDeviceSig': 'पुष्टि डिवाइस हस्ताक्षर',
+    'drawer.confThumb': 'दर्ज हस्ताक्षर',
     'drawer.localDevice': 'स्थानीय डिवाइस',
     'drawer.remoteState': 'रिमोट स्थिति',
     'drawer.fieldTxn': 'TX',
@@ -556,6 +583,9 @@ const state = {
   copilotOpen: false,
   verifyModalOpen: false,
   diagnosticsModalOpen: false,
+  confirmScreenTxnId: null,
+  confirmHasInk: false,
+  confirmPointCount: 0,
   lastVerifyResult: null,
   lastCopilotResult: null,
   lastCopilotAction: '',
@@ -566,6 +596,8 @@ const state = {
   txns: [],
   merchants: [],
   queue: [],
+  confirmationsMap: new Map(),
+  confirmVerificationMap: new Map(),
   chainStatus: {
     valid: true,
     verifiedCount: 0,
@@ -687,6 +719,22 @@ const el = {
   diagnosticsModal: document.getElementById('diagnostics-modal'),
   diagnosticsModalCloseBtn: document.getElementById('diagnostics-modal-close-btn'),
   diagnosticsModalBody: document.getElementById('diagnostics-modal-body'),
+
+  confirmScreen: document.getElementById('customer-confirm-screen'),
+  confirmEntryId: document.getElementById('confirm-entry-id'),
+  confirmStatusBadge: document.getElementById('confirm-status-badge'),
+  confirmStatusLabel: document.getElementById('confirm-status-label'),
+  confirmRailRef: document.getElementById('confirm-rail-ref'),
+  confirmBorrower: document.getElementById('confirm-borrower'),
+  confirmAmount: document.getElementById('confirm-amount'),
+  confirmDate: document.getElementById('confirm-date'),
+  confirmTxnCode: document.getElementById('confirm-txn-code'),
+  confirmSigPad: document.getElementById('confirm-sig-pad'),
+  confirmClearSigBtn: document.getElementById('confirm-clear-sig-btn'),
+  confirmSigState: document.getElementById('confirm-sig-state'),
+  confirmSigError: document.getElementById('confirm-sig-error'),
+  confirmAgreeBtn: document.getElementById('confirm-agree-btn'),
+  confirmSkipBtn: document.getElementById('confirm-skip-btn'),
 };
 
 function isEffectivelyOnline() {
@@ -712,6 +760,19 @@ function mapStatusMeta(syncStatus) {
   if (syncStatus === 'CONFLICT') return { label: t('status.conflict'), tone: 'amber' };
   if (syncStatus === 'VOIDED') return { label: t('status.voided'), tone: 'muted' };
   return { label: t('status.pending'), tone: 'amber' };
+}
+
+function getConfirmationStatusMeta(txn) {
+  if (!txn || txn.type !== 'CREDIT') return null;
+  const conf = state.confirmationsMap.get(txn.id);
+  if (!conf) {
+    return { label: t('status.unconfirmed'), tone: 'amber', conf: null, check: null };
+  }
+  const check = state.confirmVerificationMap.get(txn.id);
+  if (check && check.valid) {
+    return { label: t('status.confirmed'), tone: 'emerald', conf, check };
+  }
+  return { label: t('status.confirmTampered'), tone: 'amber', conf, check };
 }
 
 function createStatusBadge(label, tone) {
@@ -996,8 +1057,15 @@ function renderLedgerTable() {
 
     const tdStatus = document.createElement('td');
     tdStatus.className = 'col-status';
+    const statusStack = document.createElement('div');
+    statusStack.className = 'status-stack';
     const statusMeta = mapStatusMeta(txn.syncStatus);
-    tdStatus.appendChild(createStatusBadge(statusMeta.label, statusMeta.tone));
+    statusStack.appendChild(createStatusBadge(statusMeta.label, statusMeta.tone));
+    const confMeta = getConfirmationStatusMeta(txn);
+    if (confMeta) {
+      statusStack.appendChild(createStatusBadge(confMeta.label, confMeta.tone));
+    }
+    tdStatus.appendChild(statusStack);
 
     const tdHash = document.createElement('td');
     tdHash.className = 'col-hash';
@@ -1399,6 +1467,56 @@ async function openInspector(txnId) {
 
   el.drawerBody.appendChild(chainSec.section);
 
+  // 2b. Offline Customer Confirmation (for CREDIT entries)
+  if (txn.type === 'CREDIT') {
+    const confMeta = getConfirmationStatusMeta(txn);
+    const confBadge = createStatusBadge(confMeta.label, confMeta.tone);
+    const confSec = buildDrawerSection(t('drawer.confirmation'), confBadge);
+
+    if (confMeta.conf) {
+      confSec.body.append(
+        createHashBlock(t('drawer.confHash'), confMeta.conf.confirmationHash || '--'),
+        createHashBlock(t('drawer.sigHash'), confMeta.conf.signatureHash || '--'),
+        createHashBlock(t('drawer.confDeviceSig'), confMeta.conf.deviceSignatureB64 || '--')
+      );
+      if (confMeta.conf.signatureDataUrl) {
+        const thumbWrap = document.createElement('div');
+        thumbWrap.className = 'hash-block';
+        const thumbLabel = document.createElement('span');
+        thumbLabel.className = 'kv-label';
+        thumbLabel.textContent = t('drawer.confThumb');
+        const img = document.createElement('img');
+        img.className = 'confirm-sig-thumb';
+        img.alt = `Signature for ${txn.id}`;
+        img.src = confMeta.conf.signatureDataUrl;
+        thumbWrap.append(thumbLabel, img);
+        confSec.body.appendChild(thumbWrap);
+      }
+      if (confMeta.check && !confMeta.check.valid) {
+        const reasonBox = document.createElement('div');
+        reasonBox.className = 'conflict-reason';
+        reasonBox.textContent = `Verification failed: ${confMeta.check.reason}`;
+        confSec.body.appendChild(reasonBox);
+      }
+    } else {
+      const confirmActions = document.createElement('div');
+      confirmActions.className = 'queue-item__actions';
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.id = 'drawer-confirm-customer-btn';
+      confirmBtn.className = 'btn btn--sm btn--emerald';
+      confirmBtn.textContent = t('btn.confirmNow');
+      confirmBtn.addEventListener('click', () => {
+        closeInspector();
+        openCustomerConfirmScreen(txn);
+      });
+      confirmActions.appendChild(confirmBtn);
+      confSec.body.appendChild(confirmActions);
+    }
+
+    el.drawerBody.appendChild(confSec.section);
+  }
+
   // 3. Conflict Resolution Diff (if conflict or resolved conflict note present)
   if (txn.syncStatus === 'CONFLICT' || txn.conflictReason) {
     const colliding = findCollidingTxn(txn);
@@ -1738,6 +1856,9 @@ function renderCopilotResult(result) {
           }
           renderCopilotResult({ ...data, pendingApproval: null });
           closeCopilotDrawer();
+          if (approval.txType === 'CREDIT') {
+            openCustomerConfirmScreen(txn);
+          }
         }
       });
     });
@@ -1937,15 +2058,23 @@ function setupCopilotVoiceInput() {
 }
 
 async function refreshAllState() {
-  const [txns, merchants, queue] = await Promise.all([
+  const [txns, merchants, queue, confirmations] = await Promise.all([
     listLedgerEntries(),
     listMerchants(),
     listSyncQueue(),
+    listConfirmations(),
   ]);
 
   state.txns = txns;
   state.merchants = merchants;
   state.queue = queue;
+  state.confirmationsMap = new Map(confirmations.map((c) => [c.entryId, c]));
+
+  const txnMap = new Map(txns.map((t) => [t.id, t]));
+  const verifications = await Promise.all(
+    confirmations.map(async (c) => [c.entryId, await verifyCustomerConfirmation(c, txnMap.get(c.entryId) || null)])
+  );
+  state.confirmVerificationMap = new Map(verifications);
   state.chainStatus = await verifyHashChain(txns);
 
   renderNetworkStatus();
@@ -2103,7 +2232,11 @@ async function commitEntryRecord({
     el.amountInput.value = '';
     el.refInput.value = '';
     evaluateFormPolicyAlert();
-    el.borrowerInput.focus();
+    if (txType === 'CREDIT') {
+      openCustomerConfirmScreen(txn);
+    } else {
+      el.borrowerInput.focus();
+    }
   } finally {
     state.isSubmitting = false;
   }
@@ -2528,6 +2661,11 @@ function bindEvents() {
   // Keyboard shortcuts: A (Copilot), N (New), S (Sync), O (Offline), / (Search), Esc (Close/Clear/Blur)
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      if (state.confirmScreenTxnId) {
+        event.preventDefault();
+        void runSafely('Skip customer confirmation', handleSkipConfirmation);
+        return;
+      }
       if (state.diagnosticsModalOpen) {
         event.preventDefault();
         closeDiagnosticsModal();
@@ -2670,7 +2808,204 @@ async function resolveActiveSwCacheLabel() {
       // Ignore restricted cache storage access
     }
   }
-  return 'gramledger-cache-v9';
+  return 'gramledger-cache-v10';
+}
+
+function getSigCanvasContext() {
+  const canvas = el.confirmSigPad;
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  return { canvas, ctx };
+}
+
+function resetSignaturePadCanvas() {
+  const target = getSigCanvasContext();
+  if (!target) return;
+  const { canvas, ctx } = target;
+  const rect = canvas.getBoundingClientRect();
+  const cssWidth = Math.max(240, Math.round(rect.width || canvas.clientWidth || 480));
+  const cssHeight = Math.max(140, Math.round(rect.height || canvas.clientHeight || 180));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  canvas.width = Math.round(cssWidth * dpr);
+  canvas.height = Math.round(cssHeight * dpr);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, cssWidth, cssHeight);
+
+  // Subtle baseline guide on the white signature sheet
+  ctx.save();
+  ctx.strokeStyle = '#E2E2DE';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(16, cssHeight - 32);
+  ctx.lineTo(cssWidth - 16, cssHeight - 32);
+  ctx.stroke();
+  ctx.restore();
+
+  state.confirmHasInk = false;
+  state.confirmPointCount = 0;
+  if (el.confirmSigState) el.confirmSigState.textContent = 'EMPTY';
+  if (el.confirmAgreeBtn) el.confirmAgreeBtn.disabled = true;
+  if (el.confirmSigError) el.confirmSigError.hidden = true;
+}
+
+function setupSignaturePad() {
+  const target = getSigCanvasContext();
+  if (!target) return;
+  const { canvas, ctx } = target;
+
+  let drawing = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  function getPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = rect.width ? 1 : canvas.width / 480;
+    const scaleY = rect.height ? 1 : canvas.height / 180;
+    return {
+      x: (event.clientX - rect.left) * scaleX,
+      y: (event.clientY - rect.top) * scaleY,
+    };
+  }
+
+  function startDraw(event) {
+    if (!state.confirmScreenTxnId) return;
+    event.preventDefault();
+    canvas.setPointerCapture?.(event.pointerId);
+    const pt = getPoint(event);
+    drawing = true;
+    lastX = pt.x;
+    lastY = pt.y;
+    ctx.strokeStyle = '#18181B';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    state.confirmPointCount += 1;
+  }
+
+  function moveDraw(event) {
+    if (!drawing || !state.confirmScreenTxnId) return;
+    event.preventDefault();
+    const pt = getPoint(event);
+    const dx = pt.x - lastX;
+    const dy = pt.y - lastY;
+    if (dx * dx + dy * dy < 0.5) return;
+
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+
+    lastX = pt.x;
+    lastY = pt.y;
+    state.confirmPointCount += 1;
+    if (!state.confirmHasInk && state.confirmPointCount >= 2) {
+      state.confirmHasInk = true;
+      if (el.confirmSigState) el.confirmSigState.textContent = 'SIGNED';
+      if (el.confirmAgreeBtn) el.confirmAgreeBtn.disabled = false;
+      if (el.confirmSigError) el.confirmSigError.hidden = true;
+    }
+  }
+
+  function endDraw(event) {
+    if (!drawing) return;
+    drawing = false;
+    try {
+      canvas.releasePointerCapture?.(event.pointerId);
+    } catch {
+      // Ignore if pointer capture wasn't set
+    }
+  }
+
+  canvas.addEventListener('pointerdown', startDraw);
+  canvas.addEventListener('pointermove', moveDraw);
+  canvas.addEventListener('pointerup', endDraw);
+  canvas.addEventListener('pointercancel', endDraw);
+
+  el.confirmClearSigBtn?.addEventListener('click', resetSignaturePadCanvas);
+
+  el.confirmAgreeBtn?.addEventListener('click', () => {
+    void runSafely('Save customer confirmation', handleAgreeConfirmation);
+  });
+
+  el.confirmSkipBtn?.addEventListener('click', () => {
+    void runSafely('Skip customer confirmation', handleSkipConfirmation);
+  });
+}
+
+function openCustomerConfirmScreen(txn) {
+  if (!el.confirmScreen || !txn) return;
+  if (state.confirmationsMap.has(txn.id) || txn.confirmationStatus === 'CONFIRMED') {
+    return;
+  }
+  closeInspector();
+  closeCopilotDrawer();
+  closeVerifyModal();
+  closeDiagnosticsModal();
+
+  state.confirmScreenTxnId = txn.id;
+  if (el.confirmEntryId) el.confirmEntryId.textContent = `${txn.id} · SEQ #${String(txn.seq).padStart(3, '0')}`;
+  if (el.confirmStatusBadge) el.confirmStatusBadge.className = 'status-badge status-badge--amber';
+  if (el.confirmStatusLabel) el.confirmStatusLabel.textContent = t('status.unconfirmed');
+  if (el.confirmRailRef) el.confirmRailRef.textContent = `${txn.rail} · ${txn.reference}`;
+  if (el.confirmBorrower) el.confirmBorrower.textContent = `${txn.borrowerName} (${txn.khataCode})`;
+  if (el.confirmAmount) el.confirmAmount.textContent = formatINR(txn.amount);
+  if (el.confirmDate) el.confirmDate.textContent = formatTimestamp(txn.timestamp);
+  if (el.confirmTxnCode) el.confirmTxnCode.textContent = txn.id;
+
+  el.confirmScreen.hidden = false;
+  document.body.classList.add('drawer-open');
+  resetSignaturePadCanvas();
+  el.confirmClearSigBtn?.focus();
+}
+
+function closeCustomerConfirmScreen() {
+  if (!state.confirmScreenTxnId || !el.confirmScreen) return;
+  state.confirmScreenTxnId = null;
+  el.confirmScreen.hidden = true;
+  if (!state.selectedTxnId && !state.copilotOpen && !state.verifyModalOpen && !state.diagnosticsModalOpen) {
+    document.body.classList.remove('drawer-open');
+  }
+}
+
+async function handleAgreeConfirmation() {
+  const txnId = state.confirmScreenTxnId;
+  if (!txnId) return;
+  if (!state.confirmHasInk || state.confirmPointCount < 2 || !el.confirmSigPad) {
+    if (el.confirmSigError) {
+      el.confirmSigError.hidden = false;
+      el.confirmSigError.textContent = t('confirm.sigRequired');
+    }
+    return;
+  }
+
+  const txn = state.txns.find((item) => item.id === txnId);
+  if (!txn) {
+    closeCustomerConfirmScreen();
+    return;
+  }
+
+  const signatureDataUrl = el.confirmSigPad.toDataURL('image/png');
+  const record = await confirmCreditEntry({ txn, signatureDataUrl });
+  closeCustomerConfirmScreen();
+  await refreshAllState();
+  showBannerKey('banner.confirmed', { id: txn.id }, String(record.confirmationHash || '').slice(0, 8), 'emerald');
+}
+
+async function handleSkipConfirmation() {
+  const txnId = state.confirmScreenTxnId;
+  if (!txnId) return;
+  await skipCreditConfirmation(txnId);
+  closeCustomerConfirmScreen();
+  await refreshAllState();
+  const txn = state.txns.find((item) => item.id === txnId);
+  showBannerKey('banner.unconfirmed', { id: txnId }, txn?.shortHash || '', 'amber');
 }
 
 async function renderDiagnosticsModal() {
@@ -2930,6 +3265,7 @@ async function bootstrap() {
   applyI18n();
   await openLedgerDB();
   await ensureInitialSeed();
+  setupSignaturePad();
   bindEvents();
   await refreshAllState();
 

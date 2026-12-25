@@ -11,11 +11,14 @@ import {
   runAgentGoal,
 } from '../agent.js';
 import {
+  applyCustomerConfirmationOnce,
+  buildSignedConfirmationRecord,
   computeEntryHash,
   escapeCsvCell,
   evaluateOfflineUpiPolicy,
   GENESIS_HASH,
   OFFLINE_UPI_POLICY,
+  verifyCustomerConfirmation,
 } from '../sync.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -203,6 +206,132 @@ test('escapeCsvCell neutralizes leading formula characters while keeping numbers
   assert.equal(escapeCsvCell('\rcmd'), '"\'\rcmd"');
   assert.equal(escapeCsvCell('=A1,"hi"'), '"\'=A1,""hi"""');
   assert.equal(escapeCsvCell('Asha Devi'), 'Asha Devi');
+});
+
+test('Customer Confirmation signs, verifies, and rejects any changed field', async () => {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign', 'verify']
+  );
+  const publicKeyJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const deviceKey = { privateKey: keyPair.privateKey, publicKeyJwk };
+
+  const txn = {
+    id: 'TX-0010',
+    borrowerName: 'Asha Devi',
+    amount: 1200,
+    timestamp: '2026-12-25T02:00:00.000Z',
+  };
+
+  await assert.rejects(
+    buildSignedConfirmationRecord(
+      {
+        entryId: txn.id,
+        borrower: txn.borrowerName,
+        amount: txn.amount,
+        date: txn.timestamp,
+        signatureDataUrl: '   ',
+      },
+      deviceKey
+    ),
+    /Non-empty/
+  );
+
+  const conf = await buildSignedConfirmationRecord(
+    {
+      entryId: txn.id,
+      borrower: txn.borrowerName,
+      amount: txn.amount,
+      date: txn.timestamp,
+      signatureDataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=',
+    },
+    deviceKey
+  );
+
+  const ok = await verifyCustomerConfirmation(conf, txn);
+  assert.equal(ok.valid, true);
+  assert.equal(ok.reason, 'CONFIRMED');
+
+  // Mutating any bound field must fail verification
+  assert.equal((await verifyCustomerConfirmation({ ...conf, amount: 1201 }, txn)).valid, false);
+  assert.equal((await verifyCustomerConfirmation(conf, { ...txn, amount: 1201 })).valid, false);
+  assert.equal((await verifyCustomerConfirmation({ ...conf, borrower: 'Other Name' }, txn)).valid, false);
+  assert.equal((await verifyCustomerConfirmation({ ...conf, date: '2026-12-26T00:00:00.000Z' }, txn)).valid, false);
+  assert.equal((await verifyCustomerConfirmation({ ...conf, entryId: 'TX-9999' }, txn)).valid, false);
+  assert.equal(
+    (await verifyCustomerConfirmation({ ...conf, signatureDataUrl: 'data:image/png;base64,AAAA' }, txn)).valid,
+    false
+  );
+  const forgedSig = `${conf.deviceSignatureB64.slice(0, -2)}AA`;
+  assert.equal(
+    (await verifyCustomerConfirmation({ ...conf, deviceSignatureB64: forgedSig }, txn)).valid,
+    false
+  );
+});
+
+test('Already confirmed credit entry cannot be re-signed or overwritten', async () => {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign', 'verify']
+  );
+  const publicKeyJwk = await globalThis.crypto.subtle.exportKey('jwk', keyPair.publicKey);
+  const deviceKey = { privateKey: keyPair.privateKey, publicKeyJwk };
+
+  const store = new Map();
+  const txn = {
+    id: 'TX-0011',
+    borrowerName: 'Savitri Devi',
+    amount: 950,
+    timestamp: '2026-12-25T03:00:00.000Z',
+    confirmationStatus: 'UNCONFIRMED',
+  };
+
+  const firstSig = 'data:image/png;base64,FIRSTSIGNATUREDATA';
+  const saved = await applyCustomerConfirmationOnce(
+    { txn, signatureDataUrl: firstSig },
+    {
+      getExisting: async (id) => store.get(id),
+      getDeviceKey: async () => deviceKey,
+      saveRecord: async (rec) => {
+        if (store.has(rec.entryId)) throw new Error('Duplicate');
+        store.set(rec.entryId, rec);
+        return rec;
+      },
+    }
+  );
+  assert.equal(saved.status, 'CONFIRMED');
+
+  // Re-signing / overwriting must reject and preserve original confirmation untouched
+  await assert.rejects(
+    applyCustomerConfirmationOnce(
+      { txn, signatureDataUrl: 'data:image/png;base64,SECONDSIGNATUREDATA' },
+      {
+        getExisting: async (id) => store.get(id),
+        getDeviceKey: async () => deviceKey,
+        saveRecord: async (rec) => {
+          store.set(rec.entryId, rec);
+          return rec;
+        },
+      }
+    ),
+    /already confirmed/
+  );
+  assert.equal(store.get('TX-0011').signatureDataUrl, firstSig);
+
+  // Even without a lookup hit, txn.confirmationStatus === 'CONFIRMED' rejects re-signing
+  await assert.rejects(
+    applyCustomerConfirmationOnce(
+      { txn: { ...txn, confirmationStatus: 'CONFIRMED' }, signatureDataUrl: 'data:image/png;base64,THIRD' },
+      {
+        getExisting: async () => null,
+        getDeviceKey: async () => deviceKey,
+        saveRecord: async (rec) => rec,
+      }
+    ),
+    /already confirmed/
+  );
 });
 
 test('manifest.webmanifest and sw.js CORE_ASSETS match on disk', () => {

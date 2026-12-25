@@ -552,6 +552,90 @@
     <div id="diagnostics-modal-body" class="modal__body"></div>
   </div>
 
+  <!-- Full-Screen Offline Customer Confirmation (Credit Entries) -->
+  <section
+    id="customer-confirm-screen"
+    class="confirm-screen"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirm-screen-title"
+    hidden
+  >
+    <header class="confirm-screen__header">
+      <div class="confirm-screen__head-inner">
+        <div>
+          <h2 id="confirm-screen-title" class="confirm-screen__title">
+            ग्राहक पुष्टि · Customer Confirmation
+          </h2>
+          <span id="confirm-entry-id" class="cell-meta mono">TX-0000</span>
+        </div>
+        <span id="confirm-status-badge" class="status-badge status-badge--amber">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="confirm-status-label">UNCONFIRMED</span>
+        </span>
+      </div>
+    </header>
+
+    <div class="confirm-screen__body">
+      <div class="confirm-card">
+        <div class="panel__header">
+          <span class="panel__title">उधार सारांश · Credit Summary</span>
+          <span id="confirm-rail-ref" class="cell-meta mono">--</span>
+        </div>
+        <div class="confirm-summary-grid">
+          <div class="confirm-summary-row">
+            <span class="kv-label">ग्राहक / Borrower</span>
+            <strong id="confirm-borrower" class="confirm-summary-val">--</strong>
+          </div>
+          <div class="confirm-summary-row">
+            <span class="kv-label">राशि / Amount</span>
+            <strong id="confirm-amount" class="confirm-amount mono">₹0.00</strong>
+          </div>
+          <div class="confirm-summary-row">
+            <span class="kv-label">तिथि व समय / Date &amp; Time</span>
+            <span id="confirm-date" class="kv-value mono">--</span>
+          </div>
+          <div class="confirm-summary-row">
+            <span class="kv-label">प्रविष्टि ID / Entry ID</span>
+            <span id="confirm-txn-code" class="kv-value mono">--</span>
+          </div>
+        </div>
+        <div class="confirm-consent-box">
+          <p class="confirm-consent-hi">मैं पुष्टि करता/करती हूँ कि मैंने ऊपर दर्ज उधार राशि प्राप्त कर ली है और यह खाता प्रविष्टि सही है।</p>
+          <p class="confirm-consent-en">I confirm that I have received the credit amount listed above and agree to this ledger entry.</p>
+        </div>
+      </div>
+
+      <div class="confirm-card">
+        <div class="panel__header">
+          <span class="panel__title">ग्राहक हस्ताक्षर / Customer Signature</span>
+          <button id="confirm-clear-sig-btn" type="button" class="btn btn--sm">Clear · साफ़ करें</button>
+        </div>
+        <div class="confirm-pad-wrap">
+          <canvas
+            id="confirm-sig-pad"
+            class="confirm-sig-pad"
+            aria-label="Customer touch signature pad"
+          ></canvas>
+          <div class="confirm-pad-meta">
+            <span id="confirm-sig-hint" class="cell-meta">अंगुली या माउस से यहाँ हस्ताक्षर करें · Sign above with finger or mouse</span>
+            <span id="confirm-sig-state" class="cell-meta mono">EMPTY</span>
+          </div>
+          <div id="confirm-sig-error" class="conflict-reason" role="alert" hidden></div>
+        </div>
+      </div>
+
+      <div class="confirm-actions">
+        <button id="confirm-agree-btn" type="button" class="btn btn--emerald confirm-agree-btn" disabled>
+          मैं सहमत हूँ · I Agree &amp; Confirm
+        </button>
+        <button id="confirm-skip-btn" type="button" class="btn confirm-skip-btn">
+          छोड़ें (अपुष्ट) · Skip (Mark Unconfirmed)
+        </button>
+      </div>
+    </div>
+  </section>
+
   <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -17,12 +17,16 @@
    - **Simulated local sync (`flushSyncQueue`):** Reconciles `sync_queue` locally inside IndexedDB (using the `Online / Offline Mode` simulator and duplicate-UTR conflict detection (`Keep Local` / `Void Duplicate`)—there is no live bank hub, NPCI settlement, or remote ledger server).
    - **Offline UPI Cap Guardrails (demo limits):** Enforces configurable local demo caps (`₹500/txn`, `₹2,000` pending exposure, `₹4,000` daily limit) in the UI for demonstration only (not a regulated banking or NPCI settlement system).
 3. **Cache-First Offline PWA ([sw.js](./sw.js), [manifest.webmanifest](./manifest.webmanifest))**
-   - Cache-first Service Worker (`gramledger-cache-v9`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
+   - Cache-first Service Worker (`gramledger-cache-v10`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
 4. **Hybrid Offline + Online Ledger Copilot ([agent.js](./agent.js))**
    - **Offline Agent (default):** English & Hindi/Hinglish natural-language transaction parser (`"Asha Devi 1500 upi UTR998811"` -> 1-click `Fill Entry Form`), live IndexedDB Q&A with clickable TX chips opening the Inspector Drawer, and `>2.5x` merchant-mean anomaly checks.
    - **Online Agent (optional):** Stores endpoint URL and API key strictly in `sessionStorage`, falling back automatically to the Offline Agent on timeout or error.
 5. **Sunlit Utilitarian UI & `EN | हिं` i18n ([index.html](./index.html), [styles.css](./styles.css), [app.js](./app.js))**
    - Tabular monospace Indian currency (`₹1,25,000.00`), slide-over SHA-256 Inspector Drawer, UTF-8 BOM CSV & JSON exports, printable physical passbook (`@media print`), and persistent `EN | हिं` toggle.
+6. **Customer Confirmation for Credit Entries ([index.html](./index.html), [db.js](./db.js), [sync.js](./sync.js), [app.js](./app.js))**
+   - Full-screen Hindi/English summary with a touch signature pad requiring a non-empty signature and an explicit **I Agree** button (or explicit **Skip**, marking the entry `UNCONFIRMED`).
+   - Stores an offline IndexedDB `confirmations` record binding SHA-256 of the drawn signature, amount, borrower, date, and entry ID signed with the device's ECDSA P-256 key (`CONFIRMED` / `UNCONFIRMED`, immutable once confirmed; any modified field fails verification).
+   - **Limit:** The device signature proves the confirmation record was signed on that device and binds the drawn signature to the entry fields—it does **not** prove the customer's identity.
 
 ## Agentic Tool Loop
 
