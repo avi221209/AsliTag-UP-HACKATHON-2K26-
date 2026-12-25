@@ -1,5 +1,5 @@
 /**
- * Aslitag — Cryptographic Hash Chain & Offline Sync Engine
+ * GramLedger — Cryptographic Hash Chain & Offline Sync Engine
  *
  * Capabilities:
  *  - Deterministic SHA-256 chaining (`previousHash + canonicalPayload + timestamp`)

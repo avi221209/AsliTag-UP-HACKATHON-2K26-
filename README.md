@@ -1,6 +1,6 @@
 # GramLedger
 
-[![GramLedger CI](https://github.com/avi221209/GramLedger-UP-HACKATHON-2K26-/actions/workflows/ci.yml/badge.svg)](https://github.com/avi221209/GramLedger-UP-HACKATHON-2K26-/actions/workflows/ci.yml)
+[![GramLedger CI](https://github.com/avi221209/GramLedger-UP-HACKATHON-2026-/actions/workflows/ci.yml/badge.svg)](https://github.com/avi221209/GramLedger-UP-HACKATHON-2026-/actions/workflows/ci.yml)
 
 Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA-256 chaining, device ECDSA P-256 signatures, and bilingual Hindi/English customer confirmations — **Live Demo:** https://gramledger.netlify.app/
 
@@ -26,7 +26,7 @@ Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA
 
 ```mermaid
 flowchart TD
-    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v10)"]
+    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v12)"]
     UI --> Form["Entry Form & Duplicate UTR / Offline UPI Cap Guards"]
     UI --> Confirm["Full-Screen Customer Confirmation & Canvas Pad"]
     UI --> CopilotUI["Ledger Copilot Drawer (EN / हिं)"]

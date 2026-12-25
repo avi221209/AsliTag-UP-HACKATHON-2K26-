@@ -1,5 +1,5 @@
 /**
- * Aslitag — IndexedDB Persistence Engine
+ * GramLedger — IndexedDB Persistence Engine
  *
  * Object Stores:
  *  - `merchants`:    Borrower / rural khata accounts with live outstanding balances.
@@ -49,7 +49,7 @@ function txDone(tx) {
 }
 
 /**
- * Open and upgrade the Aslitag IndexedDB database.
+ * Open and upgrade the GramLedger IndexedDB database.
  * @returns {Promise<IDBDatabase>}
  */
 export function openLedgerDB() {

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Aslitag — Design System Tokens & Operational Workspace
+   GramLedger — Design System Tokens & Operational Workspace
    Strict sunlit utilitarian banking passbook aesthetic.
    ========================================================================== */
 
@@ -1638,6 +1638,57 @@ html[lang="hi"] .status-badge {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
+}
+
+/* About / How It Works Page */
+.about-shell {
+  max-width: 820px;
+}
+
+.about-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.about-text {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-primary);
+}
+
+.about-text--hi {
+  color: var(--ink-secondary);
+  font-size: 0.8125rem;
+}
+
+.about-steps {
+  display: flex;
+  flex-direction: column;
+}
+
+.about-step {
+  padding: var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.about-step:last-child {
+  border-bottom: none;
+}
+
+.about-step__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.about-limit-box {
+  align-items: flex-start;
 }
 
 /* ==========================================================================
