@@ -1,75 +1,88 @@
-# GramLedger — Offline-First Rural Micro-Credit & UPI Sync Ledger
+# GramLedger
 
-[![GramLedger CI](https://github.com/avi221209/AsliTag-UP-HACKATHON-2K26-/actions/workflows/ci.yml/badge.svg)](https://github.com/avi221209/AsliTag-UP-HACKATHON-2K26-/actions/workflows/ci.yml)
+[![GramLedger CI](https://github.com/avi221209/GramLedger-UP-HACKATHON-2K26-/actions/workflows/ci.yml/badge.svg)](https://github.com/avi221209/GramLedger-UP-HACKATHON-2K26-/actions/workflows/ci.yml)
 
-**Live Demo:** https://gramledger.netlify.app/
+Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA-256 chaining, device ECDSA P-256 signatures, and bilingual Hindi/English customer confirmations — **Live Demo:** https://gramledger.netlify.app/
 
-**Hack Uttar Pradesh 2026** submission (housed in the `AsliTag-UP-HACKATHON-2K26-` repository). Built strictly with vanilla HTML5, CSS3, and modular ES6+ JavaScript—zero UI frameworks, zero external icon packs, and zero CDN dependencies.
+---
+
+## Problem & Intended User
+
+- **Intended Users:** Rural micro-credit shopkeepers, dairy/input vendors, village field agents, and small-ticket borrowers working in low- or zero-connectivity areas (Hack Uttar Pradesh 2026 submission).
+- **Problem:** When mobile data drops mid-transaction, paper khatas invite silent post-entry disputes, duplicate UPI reference entries, and zero cryptographic proof that an entry or customer confirmation existed untouched when connectivity returns. GramLedger opens directly into a sunlit, tabular passbook tool (`#F7F7F5` canvas, `1px` hairline borders, `tabular-nums` monospace figures) that operates entirely offline in browser `IndexedDB` and Web Crypto with zero external libraries or CDNs.
+
+---
+
+## Screenshots (`375×812` Mobile)
+
+| Workspace & KPIs | Offline UPI + Queue | Customer Confirmation Pad | Tamper Detected |
+| :---: | :---: | :---: | :---: |
+| ![Operational workspace at 375x812](./docs/screenshots/dashboard.png) | ![Offline entry queued with confirmation badge](./docs/screenshots/offline-entry.png) | ![Full-screen bilingual credit summary and touch signature pad](./docs/screenshots/customer-confirm.png) | ![SHA-256 mismatch and ENTRY_FIELD_MISMATCH after +₹1 tamper](./docs/screenshots/tamper-detected.png) |
+| Initial passbook workspace (`ONLINE`), live khata totals, and entry form. | `OFFLINE` entry (`TX-0004`) queued with `PENDING` & `CONFIRMED` status. | Hindi/English credit summary, touch signature canvas, and `I Agree`. | Out-of-band `+₹1` edit triggers `MISMATCH` and `CONFIRM INVALID`. |
+
+---
 
 ## Architecture
 
-1. **Local-First IndexedDB Engine ([db.js](./db.js)) — `gramledger-v1`**
-   - `merchants`: Borrower / rural khata accounts with balances computed from non-voided ledger blocks.
-   - `ledger_txns`: Append-only micro-credit (`CREDIT`) and repayment (`REPAYMENT`) entries indexed by `seq`, `merchantId`, `syncStatus`, `reference`, and `hash`.
-   - `sync_queue`: Outbound queue holding `PENDING_SYNC` entries recorded offline and `CONFLICT` entries awaiting operator resolution.
-2. **Cryptographic SHA-256 Chain, ECDSA Signing & Simulated Sync Queue ([sync.js](./sync.js))**
-   - Deterministic Web Crypto API chaining (`SHA-256(previousHash | canonicalPayload | timestamp)`) anchored to a 64-zero genesis hash, plus ECDSA P-256 device keypair signing.
-   - **Simulated local sync (`flushSyncQueue`):** Reconciles `sync_queue` locally inside IndexedDB (using the `Online / Offline Mode` simulator and duplicate-UTR conflict detection (`Keep Local` / `Void Duplicate`)—there is no live bank hub, NPCI settlement, or remote ledger server).
-   - **Offline UPI Cap Guardrails (demo limits):** Enforces configurable local demo caps (`₹500/txn`, `₹2,000` pending exposure, `₹4,000` daily limit) in the UI for demonstration only (not a regulated banking or NPCI settlement system).
-3. **Cache-First Offline PWA ([sw.js](./sw.js), [manifest.webmanifest](./manifest.webmanifest))**
-   - Cache-first Service Worker (`gramledger-cache-v10`) pre-caching the full operational shell (`./`, `index.html`, `styles.css`, `app.js`, `agent.js`, `db.js`, `sync.js`, `manifest.webmanifest`) and requesting `navigator.storage.persist()`.
-4. **Hybrid Offline + Online Ledger Copilot ([agent.js](./agent.js))**
-   - **Offline Agent (default):** English & Hindi/Hinglish natural-language transaction parser (`"Asha Devi 1500 upi UTR998811"` -> 1-click `Fill Entry Form`), live IndexedDB Q&A with clickable TX chips opening the Inspector Drawer, and `>2.5x` merchant-mean anomaly checks.
-   - **Online Agent (optional):** Stores endpoint URL and API key strictly in `sessionStorage`, falling back automatically to the Offline Agent on timeout or error.
-5. **Sunlit Utilitarian UI & `EN | हिं` i18n ([index.html](./index.html), [styles.css](./styles.css), [app.js](./app.js))**
-   - Tabular monospace Indian currency (`₹1,25,000.00`), slide-over SHA-256 Inspector Drawer, UTF-8 BOM CSV & JSON exports, printable physical passbook (`@media print`), and persistent `EN | हिं` toggle.
-6. **Customer Confirmation for Credit Entries ([index.html](./index.html), [db.js](./db.js), [sync.js](./sync.js), [app.js](./app.js))**
-   - Full-screen Hindi/English summary with a touch signature pad requiring a non-empty signature and an explicit **I Agree** button (or explicit **Skip**, marking the entry `UNCONFIRMED`).
-   - Stores an offline IndexedDB `confirmations` record binding SHA-256 of the drawn signature, amount, borrower, date, and entry ID signed with the device's ECDSA P-256 key (`CONFIRMED` / `UNCONFIRMED`, immutable once confirmed; any modified field fails verification).
-   - **Limit:** The device signature proves the confirmation record was signed on that device and binds the drawn signature to the entry fields—it does **not** prove the customer's identity.
+```mermaid
+flowchart TD
+    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v10)"]
+    UI --> Form["Entry Form & Duplicate UTR / Offline UPI Cap Guards"]
+    UI --> Confirm["Full-Screen Customer Confirmation & Canvas Pad"]
+    UI --> CopilotUI["Ledger Copilot Drawer (EN / हिं)"]
 
-## Agentic Tool Loop
+    Form --> Sync["Crypto & Simulated Sync Engine (sync.js)"]
+    Confirm --> Sync
+    CopilotUI --> Agent["Tool-Calling Agent (agent.js · AGENT_TOOLS)"]
+    Agent --> Sync
 
-`runAgentGoal()` in `agent.js` executes a bounded multi-step tool loop (up to 4 steps) using the local offline planner by default or an optional `sessionStorage`-configured online planner (with automatic offline fallback). Execution steps render in a collapsible trace panel inside the Copilot drawer alongside clickable transaction chips.
+    Sync --> WebCrypto["Web Crypto API (SHA-256 Chain + ECDSA P-256 Device Key)"]
+    Sync --> IDB["IndexedDB Persistence (db.js · gramledger-v1)"]
 
-**Registered `AGENT_TOOLS`:**
-1. `query_ledger` (read-only) — Filters `ledger_txns` by status (`SYNCED`/`PENDING`/`CONFLICT`), merchant, payment rail (`CASH`/`UPI`), or amount bounds.
-2. `verify_chain` (read-only) — Runs `verifyHashChain()` across `ledger_txns` and reports `VALID` or `BROKEN AT <TX-ID>`.
-3. `find_anomalies` (read-only) — Flags non-voided transactions exceeding `2.5x` a merchant's mean or a user-specified amount threshold.
-4. `prepare_entry` (read-only) — Parses English, Hindi, or Hinglish text into a transaction draft (`pendingApproval`) without writing to IndexedDB.
-5. `get_sync_status` (read-only) — Inspects `sync_queue`, current online/offline mode, and pending/conflict counts.
-6. `propose_resolve_conflict` (`mutatesState: true`) — Builds a conflict resolution proposal (`VOID_DUPLICATE` or `KEEP_LOCAL`) as a `pendingApproval` payload.
-7. `check_offline_upi_caps` (read-only) — Evaluates offline UPI entries against configurable local demo caps (`₹500/txn`, `₹2,000` pending exposure, `₹4,000` daily cap).
+    IDB --> Merchants[("merchants")]
+    IDB --> Txns[("ledger_txns")]
+    IDB --> Queue[("sync_queue (simulated local sync)")]
+    IDB --> Keys[("device_keys (non-extractable privateKey)")]
+    IDB --> ConfirmStore[("confirmations (signed signature + entry hash)")]
 
-**Human-in-the-Loop Approval Rule:** Any state-changing draft (`CREATE_ENTRY` from `prepare_entry` or `RESOLVE_CONFLICT` from `propose_resolve_conflict`) never auto-writes to IndexedDB inside the agent loop. It surfaces an explicit approval card in the Copilot drawer requiring the operator to click **Approve & Execute** (or **Dismiss**).
+    Agent -. "Optional sessionStorage endpoint (falls back offline)" .-> RemoteAPI["External LLM Endpoint"]
+```
 
-## Keyboard Shortcuts
+---
 
-| Key | Action |
-| :--- | :--- |
-| `N` | Focus New Transaction borrower input |
-| `S` | Trigger Sync Now |
-| `O` | Toggle Offline Mode simulator |
-| `A` | Open / close Ledger Copilot drawer |
-| `/` | Focus instant ledger search |
-| `Esc` | Close active drawer, or clear & blur search |
+## 2-Minute Jury Demo Script
 
-## 60-Second Jury Demo Script
+1. **Offline Entry & Demo Cap Guard (`0:00–0:25`):** Press `O` to switch to `OFFLINE`. Enter `Asha Devi`, `800`, `UPI`, `UTR776655`. Observe the non-blocking offline UPI cap alert (`₹500/txn` local demo cap) and `Offline UPI Cap: ₹X / ₹2,000` meter; mark `Queue for Online UPI` or record a `₹400` credit to see the meter update cleanly.
+2. **Customer Confirmation (`0:25–0:50`):** Every `+ Issue Credit` opens the full-screen Hindi/English confirmation screen. Confirm **I Agree** stays disabled until a non-empty signature is drawn on the pad (or click **Skip** to mark `UNCONFIRMED`), then sign and press **मैं सहमत हूँ · I Agree & Confirm** to store the device-signed `confirmations` record offline.
+3. **Offline Reload Proof (`0:50–1:05`):** Reload the page while offline. [sw.js](./sw.js) serves the cached app shell, `IndexedDB` retains all blocks and confirmations, and [app.js](./app.js) re-verifies every hash and signature on load.
+4. **Simulated Sync & Conflict Diff (`1:05–1:25`):** Press `O` to return `ONLINE` and watch `PENDING` entries reconcile locally via simulated sync. Click **Inject Conflict** to trigger a duplicate-UTR collision, click **Inspect Diff** to view the 2-column `Local Device` vs `Remote State` comparison, and resolve via **Void Duplicate**.
+5. **Tamper Detection, Receipt Verifier & Copilot (`1:25–1:50`):** Open `TX-0004` in `#inspector-drawer`, click **Copy Signed Receipt**, verify it offline in **Verify Receipt** (`AUTHENTIC SIGNATURE` vs 1-char edit `FORGED / TAMPERED`), then click **Simulate Tamper** (`BROKEN AT TX-0004` / `CONFIRM INVALID`) and **Restore Record** (`VALID` / `CONFIRMED`). Press `A` for **Ledger Copilot** (`Health Check` 4-step tool trace) and toggle **हिं** for full Hindi localization.
+6. **CSV/JSON Export & Clean Reset (`1:50–2:00`):** Click **Export CSV** (UTF-8 BOM for Excel/Tally with formula neutralization) or **Diagnostics**, then click **Reset Demo Data** -> **Confirm Reset?**.
 
-1. **Offline Entry via Copilot (`0:00–0:15`):** Press `O` to enter `OFFLINE` mode. Press `A` to open **Ledger Copilot**, enter `Asha Devi 1500 upi UTR998811`, click **Run**, then **Fill Entry Form** -> **+ Issue Credit**. Point out the `PENDING` badge and 8-char SHA-256 receipt hash.
-2. **Offline Reload Proof (`0:15–0:25`):** Reload the page while still offline (`sw.js` serves the app shell from cache; `IndexedDB` retains the queued entry and `OFFLINE` mode).
-3. **Reconnect & Simulated Conflict Sync (`0:25–0:40`):** Press `O` to return `ONLINE` and watch `PENDING` entries run simulated local reconciliation to `SYNCED`. Click **Inject Conflict** to trigger a duplicate-UTR collision, click the `CONFLICT` row to inspect the diff in the drawer, and resolve cleanly with **Void Duplicate**.
-4. **Tamper Detection & Reset (`0:40–0:55`):** Open any row in the Inspector Drawer, click **Simulate Tamper** (`Chain Integrity` flips to `BROKEN AT TX-xxxx`), then click **Restore Record** (`VALID`).
-5. **Hindi & Print (`0:55–1:00`):** Click **हिं** in the header to demonstrate full Hindi UI/banner localization, and use **Reset Demo Data** in the ledger footer between jury runs.
+---
 
-## Running Locally & Testing
+## Tech Stack & How to Run
+
+- **Frontend & Storage:** Vanilla HTML5, CSS3, ES6+ JavaScript modules ([index.html](./index.html), [styles.css](./styles.css), [app.js](./app.js), [db.js](./db.js), [sync.js](./sync.js), [agent.js](./agent.js)) — zero UI frameworks, zero external icon packs, zero CDN dependencies.
+- **Cryptography & Offline PWA:** Native Web Crypto API (`SHA-256` hash chaining + non-extractable `ECDSA P-256` device keys), `IndexedDB` (`gramledger-v1`), Cache-First Service Worker ([sw.js](./sw.js)), [manifest.webmanifest](./manifest.webmanifest).
+- **Automated Checks & CI:** Node built-in `node:test` + `node:assert/strict` ([tests/gramledger.test.mjs](./tests/gramledger.test.mjs)) and GitHub Actions ([.github/workflows/ci.yml](./.github/workflows/ci.yml)).
 
 ```bash
-npx serve .
-# or
+# Serve locally (ES modules + Service Worker require HTTP/HTTPS)
 python -m http.server 8080
+# or
+npx serve .
 
-# Syntax & zero-dependency unit tests
+# Run syntax checks & zero-dependency test suite
 node --check db.js && node --check sync.js && node --check agent.js && node --check app.js && node --check sw.js
 node --test tests/gramledger.test.mjs
 ```
+
+---
+
+## Limits
+
+- **Sync is simulated locally:** `flushSyncQueue()` in [sync.js](./sync.js) simulates queue reconciliation and duplicate-UTR conflict detection inside browser `IndexedDB`. There is no backend database, banking server, or NPCI/UPI integration.
+- **A signature does not prove identity:** The ECDSA P-256 device signature proves that a transaction or confirmation record was signed on that browser/device and binds the drawn signature image to `entryId`, `borrower`, `amount`, and `date`. It does **not** prove the physical customer's identity or prevent a device holder from drawing a signature themselves.
+- **Local demo UPI caps:** The `₹500/txn`, `₹2,000` pending, and `₹4,000` daily offline UPI guardrails are configurable demonstration limits, not a regulatory or certified payment implementation.
+- **Device-bound storage:** Clearing browser site data removes `IndexedDB` and non-extractable `device_keys` unless exported beforehand via JSON/CSV.
