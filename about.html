@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#18181B">
+  <meta name="description" content="How GramLedger works — Offline-First Rural Micro-Credit & UPI Sync Ledger">
+  <title>How it works — GramLedger</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2' fill='%2318181B'/%3E%3Crect x='3' y='3' width='10' height='10' fill='none' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='6' x2='11' y2='6' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3Cline x1='5' y1='9.5' x2='9' y2='9.5' stroke='%23FFFFFF' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="instrument-bar" role="banner">
+    <div class="instrument-bar__inner">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="2" width="12" height="12" rx="1" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="5" y1="5.5" x2="11" y2="5.5" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="5" y1="8.5" x2="11" y2="8.5" stroke="currentColor" stroke-width="1.5"/>
+            <line x1="5" y1="11.5" x2="8.5" y2="11.5" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">GramLedger</h1>
+          <span class="brand-meta mono">HOW IT WORKS · यह कैसे काम करता है</span>
+        </div>
+      </div>
+
+      <div class="instrument-controls">
+        <a href="./index.html" class="btn btn--primary btn--sm">← Ledger · बहीखाता</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell about-shell">
+    <section class="panel" aria-labelledby="about-problem-title">
+      <div class="panel__header">
+        <h2 id="about-problem-title" class="panel__title">The Problem · समस्या</h2>
+        <span class="cell-meta mono">OFFLINE-FIRST</span>
+      </div>
+      <div class="panel__body about-stack">
+        <p class="about-text">
+          Rural micro-credit shopkeepers and field agents frequently record loans and repayments where mobile data drops out. Paper registers make silent post-entry edits easy, offer no warning if a UPI reference is entered twice, and leave no verifiable trail when connectivity returns.
+        </p>
+        <p class="about-text about-text--hi">
+          ग्रामीण उधार दुकानदारों और फील्ड एजेंटों को अक्सर कमज़ोर या बंद मोबाइल नेटवर्क में लेनदेन दर्ज करना पड़ता है। कागज़ी बहीखातों में बाद में चुपचाप बदलाव का जोखिम रहता है, एक ही UPI संदर्भ दो बार दर्ज होने पर चेतावनी नहीं मिलती, और ऑफ़लाइन प्रविष्टि का कोई सत्यापन योग्य प्रमाण नहीं होता।
+        </p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="about-steps-title">
+      <div class="panel__header">
+        <h2 id="about-steps-title" class="panel__title">Three Steps · तीन चरण</h2>
+        <span class="cell-meta mono">1 · 2 · 3</span>
+      </div>
+      <div class="about-steps">
+        <article class="about-step">
+          <div class="about-step__head">
+            <span class="status-badge status-badge--amber"><span class="status-dot" aria-hidden="true"></span>1. RECORD · दर्ज करें</span>
+          </div>
+          <p class="about-text">
+            Enter borrower, rupee amount, Cash/UPI rail, and reference offline. GramLedger saves the entry in IndexedDB, links it via a deterministic SHA-256 hash chain, and signs the digest with a non-extractable ECDSA P-256 device key.
+          </p>
+          <p class="about-text about-text--hi">
+            ऑफ़लाइन रहते हुए ग्राहक का नाम, राशि, नकद/UPI माध्यम और संदर्भ दर्ज करें। GramLedger प्रविष्टि को स्थानीय IndexedDB में सहेजता है, SHA-256 चेन से जोड़ता है और डिवाइस की ECDSA P-256 कुंजी से हस्ताक्षरित करता है।
+          </p>
+        </article>
+
+        <article class="about-step">
+          <div class="about-step__head">
+            <span class="status-badge status-badge--emerald"><span class="status-dot" aria-hidden="true"></span>2. CUSTOMER SIGNS · ग्राहक हस्ताक्षर</span>
+          </div>
+          <p class="about-text">
+            Every new credit entry opens a full-screen Hindi/English summary with a touch signature pad. Drawing a signature and pressing <strong>I Agree</strong> stores an immutable device-signed confirmation binding signature hash, amount, borrower, date, and entry ID—or you can explicitly skip (marked <code>UNCONFIRMED</code>).
+          </p>
+          <p class="about-text about-text--hi">
+            हर नई उधार प्रविष्टि पर हिंदी/अंग्रेज़ी सारांश और टच हस्ताक्षर पैड खुलता है। हस्ताक्षर कर <strong>मैं सहमत हूँ</strong> दबाने पर हस्ताक्षर, राशि, ग्राहक, तिथि और प्रविष्टि ID का डिवाइस-हस्ताक्षरित रिकॉर्ड सहेजा जाता है—या इसे स्पष्ट रूप से छोड़ कर <code>UNCONFIRMED</code> रखा जा सकता है।
+          </p>
+        </article>
+
+        <article class="about-step">
+          <div class="about-step__head">
+            <span class="status-badge status-badge--emerald"><span class="status-dot" aria-hidden="true"></span>3. VERIFY · सत्यापन करें</span>
+          </div>
+          <p class="about-text">
+            Click any ledger row to inspect its SHA-256 hash chain, confirmation proof, or copy a signed base64 receipt to verify offline. Any modified entry or confirmation field immediately fails verification (<code>MISMATCH</code> / <code>CONFIRM INVALID</code>).
+          </p>
+          <p class="about-text about-text--hi">
+            किसी भी प्रविष्टि पर क्लिक करके SHA-256 चेन, ग्राहक पुष्टि या हस्ताक्षरित रसीद की ऑफ़लाइन जाँच करें। किसी भी फ़ील्ड में बदलाव होने पर सत्यापन तुरंत विफल हो जाता है (<code>MISMATCH</code> / <code>CONFIRM INVALID</code>)।
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="about-limits-title">
+      <div class="panel__header">
+        <h2 id="about-limits-title" class="panel__title">Honest Limits · स्पष्ट सीमाएँ</h2>
+        <span class="status-badge status-badge--amber"><span class="status-dot" aria-hidden="true"></span>SCOPE</span>
+      </div>
+      <div class="panel__body about-stack">
+        <div class="policy-alert about-limit-box">
+          <div class="policy-alert__body">
+            <strong class="mono">SIMULATED SYNC · सिम्युलेटेड सिंक</strong>
+            <span class="about-text">
+              Sync is simulated locally inside browser IndexedDB to demonstrate offline queueing and duplicate-UTR conflict resolution. GramLedger does not connect to any bank, NPCI switch, or live UPI settlement network.
+            </span>
+            <span class="about-text about-text--hi">
+              सिंक केवल ब्राउज़र के स्थानीय IndexedDB में सिम्युलेटेड है ताकि ऑफ़लाइन कतार और डुप्लिकेट-UTR टकराव दिखाया जा सके। यह ऐप किसी बैंक, NPCI या लाइव UPI नेटवर्क से जुड़ा नहीं है।
+            </span>
+          </div>
+        </div>
+
+        <div class="policy-alert about-limit-box">
+          <div class="policy-alert__body">
+            <strong class="mono">DEVICE SIGNATURE LIMIT · पहचान की सीमा</strong>
+            <span class="about-text">
+              A signature does not prove identity. The ECDSA P-256 device signature proves a confirmation record was bound and signed on this browser/device, not who physically drew on the screen.
+            </span>
+            <span class="about-text about-text--hi">
+              हस्ताक्षर ग्राहक की पहचान सिद्ध नहीं करता। डिवाइस ECDSA P-256 हस्ताक्षर केवल यह प्रमाणित करता है कि पुष्टि इसी ब्राउज़र/डिवाइस पर सहेजी गई, यह नहीं कि स्क्रीन पर हस्ताक्षर किसने किया।
+            </span>
+          </div>
+        </div>
+
+        <p class="about-text">
+          Offline UPI caps (₹500/txn, ₹2,000 pending, ₹4,000 daily) are local demo guardrails, not regulatory compliance. Clearing browser storage removes local records unless exported as JSON or CSV.
+        </p>
+        <p class="about-text about-text--hi">
+          ऑफ़लाइन UPI सीमाएँ (₹500/लेनदेन, ₹2,000 लंबित, ₹4,000 दैनिक) केवल डेमो सुरक्षा नियम हैं। JSON या CSV निर्यात न करने पर ब्राउज़र डेटा साफ़ होने से स्थानीय बहीखाता हट सकता है।
+        </p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

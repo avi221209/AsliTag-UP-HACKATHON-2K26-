@@ -1,5 +1,5 @@
 /**
- * Aslitag — Operational Ledger Application Controller
+ * GramLedger — Operational Ledger Application Controller
  *
  * Wires IndexedDB (`db.js`) and SHA-256 cryptographic sync (`sync.js`) to the
  * sunlit utilitarian passbook UI, including the slide-over hash/payload
@@ -81,6 +81,7 @@ const I18N = {
     'btn.confirmReset': 'Confirm Reset?',
     'btn.cancel': 'Cancel',
     'btn.copilot': 'Copilot',
+    'nav.howItWorks': 'How it works',
     'status.resolved': 'RESOLVED',
     'copilot.title': 'Ledger Copilot',
     'copilot.offlineAgent': 'OFFLINE AGENT',
@@ -319,6 +320,7 @@ const I18N = {
     'btn.confirmReset': 'रीसेट पक्का करें?',
     'btn.cancel': 'रद्द करें',
     'btn.copilot': 'कोपायलट',
+    'nav.howItWorks': 'यह कैसे काम करता है',
     'status.resolved': 'निपटारा',
     'copilot.title': 'लेजर कोपायलट',
     'copilot.offlineAgent': 'ऑफ़लाइन एजेंट',
@@ -853,7 +855,7 @@ async function runSafely(contextLabel, task) {
     return await task();
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    console.error(`[Aslitag] ${contextLabel}:`, error);
+    console.error(`[GramLedger] ${contextLabel}:`, error);
     showBannerKey('banner.error', { context: contextLabel, detail }, '', 'amber');
     return undefined;
   }
@@ -2808,7 +2810,7 @@ async function resolveActiveSwCacheLabel() {
       // Ignore restricted cache storage access
     }
   }
-  return 'gramledger-cache-v10';
+  return 'gramledger-cache-v12';
 }
 
 function getSigCanvasContext() {
@@ -3274,5 +3276,5 @@ async function bootstrap() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  void runSafely('Initialize Aslitag', bootstrap);
+  void runSafely('Initialize GramLedger', bootstrap);
 });

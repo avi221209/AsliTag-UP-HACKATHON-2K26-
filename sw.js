@@ -1,15 +1,16 @@
 /**
- * Aslitag — Cache-First Service Worker
+ * GramLedger — Cache-First Service Worker
  *
- * Pre-caches the core operational shell so Aslitag loads and runs
+ * Pre-caches the core operational shell so GramLedger loads and runs
  * reliably even when device connectivity drops before a page reload.
  */
 
-const CACHE_VERSION = 'gramledger-cache-v10';
+const CACHE_VERSION = 'gramledger-cache-v12';
 
 const CORE_ASSETS = [
   './',
   './index.html',
+  './about.html',
   './styles.css',
   './app.js',
   './agent.js',
