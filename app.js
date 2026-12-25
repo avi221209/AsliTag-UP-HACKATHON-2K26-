@@ -2905,7 +2905,7 @@ async function resolveActiveSwCacheLabel() {
       // Ignore restricted cache storage access
     }
   }
-  return 'gramledger-cache-v19';
+  return 'gramledger-cache-v20';
 }
 
 function getSigCanvasContext() {

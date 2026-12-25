@@ -1,6 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="GramLedger">
-<rect width="512" height="512" rx="128" fill="#0B4F4A"/>
-<path d="M148 136v240M220 136v240M292 136v240M364 136v240" stroke="#EAF7F0" stroke-width="36" stroke-linecap="round"/>
-<path d="M88 340C170 322 318 236 424 148" fill="none" stroke="#FFB000" stroke-width="42" stroke-linecap="round"/>
-<circle cx="424" cy="148" r="30" fill="#FFB000"/>
+  <rect width="512" height="512" rx="128" fill="#0B4F4A"/>
+  <!-- Open ledger book pages -->
+  <path d="M90 130C148 112 204 120 245 148V378C204 352 148 346 90 364Z" fill="#EAF7F0"/>
+  <path d="M422 130C364 112 308 120 267 148V378C308 352 364 346 422 364Z" fill="#EAF7F0"/>
+  <!-- Ledger ruling hints on pages -->
+  <path d="M124 194h88M124 242h88M300 194h88M300 242h88" fill="none" stroke="#0B4F4A" stroke-width="18" stroke-linecap="round"/>
+  <!-- Halo cutout + marigold signature stroke across the open ledger -->
+  <path d="M108 318C144 260 184 258 176 304C168 346 218 282 262 292C306 302 362 246 418 194" fill="none" stroke="#0B4F4A" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M108 318C144 260 184 258 176 304C168 346 218 282 262 292C306 302 362 246 418 194" fill="none" stroke="#FFB000" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="426" cy="186" r="22" fill="#FFB000"/>
 </svg>

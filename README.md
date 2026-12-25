@@ -30,7 +30,7 @@ Offline-first rural micro-credit and UPI passbook ledger with tamper-evident SHA
 
 ```mermaid
 flowchart TD
-    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v19)"]
+    UI["Passbook UI (index.html, styles.css, app.js)"] --> SW["Cache-First PWA Shell (sw.js · gramledger-cache-v20)"]
     UI --> Form["Entry Form & Duplicate UTR / Offline UPI Cap Guards"]
     UI --> Confirm["Full-Screen Customer Confirmation & Canvas Pad"]
     UI --> CopilotUI["Ledger Copilot Drawer (EN / हिं)"]
@@ -56,8 +56,8 @@ flowchart TD
 
 ## 2-Minute Jury Demo Script
 
-1. **Offline Entry & Demo Cap Guard (`0:00–0:25`):** Press `O` to switch to `OFFLINE`. Enter `Asha Devi`, `800`, `UPI`, `UTR776655`. Observe the non-blocking offline UPI cap alert (`₹500/txn` local demo cap) and `Offline UPI Cap: ₹X / ₹2,000` meter; mark `Queue for Online UPI` or record a `₹400` credit to see the meter update cleanly.
-2. **Customer Confirmation (`0:25–0:50`):** Every `+ Issue Credit` opens the full-screen Hindi/English confirmation screen. Confirm **I Agree** stays disabled until a non-empty signature is drawn on the pad (or click **Skip** to mark `UNCONFIRMED`), then sign and press **मैं सहमत हूँ · I Agree & Confirm** to store the device-signed `confirmations` record offline.
+1. **Offline Entry & Demo Cap Guard (`0:00–0:25`):** Press `O` to switch to `OFFLINE`. Tap **उधार दें / Give Credit**, enter `Asha Devi`, `800`, `UPI`, `UTR776655`, and observe the non-blocking offline UPI cap alert (`₹500/txn` local demo guardrail) plus `Offline UPI Cap: ₹X / ₹2,000` meter in the Sync Queue rail; mark `Queue for Online UPI` or record a `₹400` credit to see the meter update cleanly.
+2. **Customer Confirmation (`0:25–0:50`):** Every credit entry opens the full-screen Hindi/English confirmation page. Confirm **I Agree** stays disabled until a non-empty signature is drawn on the pad (or click **Skip** to mark `UNCONFIRMED`), then sign and press **मैं सहमत हूँ · I Agree & Confirm** to store the device-signed `confirmations` record offline.
 3. **Offline Reload Proof (`0:50–1:05`):** Reload the page while offline. [sw.js](./sw.js) serves the cached app shell, `IndexedDB` retains all blocks and confirmations, and [app.js](./app.js) re-verifies every hash and signature on load.
 4. **Simulated Sync & Conflict Diff (`1:05–1:25`):** Press `O` to return `ONLINE` and watch `PENDING` entries reconcile locally via simulated sync. Click **Inject Conflict** to trigger a duplicate-UTR collision, click **Inspect Diff** to view the 2-column `Local Device` vs `Remote State` comparison, and resolve via **Void Duplicate**.
 5. **Tamper Detection, Receipt Verifier & Copilot (`1:25–1:50`):** Open `TX-0004` in `#inspector-drawer`, click **Copy Signed Receipt**, verify it offline in **Verify Receipt** (`AUTHENTIC SIGNATURE` vs 1-char edit `FORGED / TAMPERED`), then click **Simulate Tamper** (`BROKEN AT TX-0004` / `CONFIRM INVALID`) and **Restore Record** (`VALID` / `CONFIRMED`). Press `A` for **Ledger Copilot** (`Health Check` 4-step tool trace) and toggle **हिं** for full Hindi localization.

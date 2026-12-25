@@ -5,7 +5,7 @@
  * reliably even when device connectivity drops before a page reload.
  */
 
-const CACHE_VERSION = 'gramledger-cache-v19';
+const CACHE_VERSION = 'gramledger-cache-v20';
 
 const CORE_ASSETS = [
   './',
